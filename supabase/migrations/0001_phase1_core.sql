@@ -190,12 +190,12 @@ create table activity_log (
 );
 
 create or replace function log_activity() returns trigger
-language plpgsql security definer as $$
+language plpgsql security definer set search_path = public as $$
 begin
   insert into activity_log (table_name, record_id, action, changed_by, old_data, new_data)
   values (
     tg_table_name,
-    coalesce((case when tg_op = 'DELETE' then old.id else new.id end)),
+    case when tg_op = 'DELETE' then old.id else new.id end,
     lower(tg_op),
     auth.uid(),
     case when tg_op in ('UPDATE', 'DELETE') then to_jsonb(old) end,
@@ -216,7 +216,7 @@ create trigger log_rides after insert or update or delete on rides
   for each row execute function log_activity();
 
 -- Pregnancy week, worked out every day from the due date.
-create or replace view client_pregnancy as
+create or replace view client_pregnancy with (security_invoker = true) as
 select id as client_id,
        due_date,
        40 - ceil((due_date - current_date) / 7.0)::int as current_week
