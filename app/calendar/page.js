@@ -565,6 +565,12 @@ function Details({ a, therapist, showDate }) {
         {a.mapsUrl && <a href={a.mapsUrl} target="_blank" rel="noreferrer">Open pin</a>}
       </div>
       {a.notes && <div style={{ fontSize: 13 }}><b>Notes</b><div style={{ color: "var(--ink-2)" }}>{a.notes}</div></div>}
+      {!FADED.includes(a.status) && (
+        <a href={`/checkout?booking=${a.bookingId || a.id}`} className="pill pill-accent"
+          style={{ height: 44, display: "flex", alignItems: "center", justifyContent: "center", textDecoration: "none" }}>
+          {a.status === "checked_out" ? "Invoice and credit note" : a.status === "booked_unpaid" ? "Take payment or check out" : "Checkout"}
+        </a>
+      )}
     </>
   );
 }
