@@ -33,6 +33,7 @@ const LABELS = {
   cash: { text: "Cash", bg: "#e9f3ec", fg: "#235a38" },
   vip: { text: "VIP", bg: "#2b2024", fg: "#fff" },
   influencer: { text: "Influencer", bg: "#efe6f8", fg: "#4b2f6b" },
+  online: { text: "Booked online", bg: "#e6eef7", fg: "#24476b" },
 };
 
 const BLOCK_KIND = { event: "Event", blocked: "Blocked", leave: "Leave", sick: "Sick" };
