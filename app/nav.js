@@ -12,6 +12,7 @@ const LINKS = [
   { href: "/me", label: "Therapist app" },
   { href: "/driver", label: "Driver app" },
   { href: "/requests", label: "Requests" },
+  { href: "/settings", label: "Settings" },
 ];
 
 export default function Nav() {
