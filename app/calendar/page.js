@@ -5,6 +5,7 @@ import { loadDay, loadServices, loadTotals, pregnancyWeek } from "../../lib/data
 import { isDemo } from "../../lib/supabase";
 import { dubaiToday, shiftDate, fmt, fmtHour, hoursFrom, TZ, weekStart, monthStart, addMonths, daysBetween } from "../../lib/time";
 import { BookingDialog, BlockDialog } from "./dialogs";
+import BookingActions from "./actions";
 import Nav from "../nav";
 import { AuthGate, useStaff, loginRequired } from "../auth";
 
@@ -417,7 +418,7 @@ function Calendar() {
 
       <aside aria-label="Booking details" style={{ flex: "0 0 320px", background: "var(--card)", borderLeft: "1px solid var(--line)", padding: 20, display: "flex", flexDirection: "column", gap: 14 }}>
         {!sel && <p style={{ color: "var(--muted)", fontSize: 13 }}>Click a booking to see its details.</p>}
-        {sel && <Details a={sel} therapist={therapistName(sel.therapistId)} showDate={mode !== "day"} />}
+        {sel && <Details key={sel.id} a={sel} therapist={therapistName(sel.therapistId)} showDate={mode !== "day"} therapists={allTherapists} onChanged={reload} />}
       </aside>
     </div>
   );
@@ -534,7 +535,7 @@ function HoverCard({ h, therapist, showDate }) {
   );
 }
 
-function Details({ a, therapist, showDate }) {
+function Details({ a, therapist, showDate, therapists, onChanged }) {
   const st = STATUS[a.status] || STATUS.confirmed;
   const week = pregnancyWeek(a.dueDate);
   return (
@@ -565,6 +566,7 @@ function Details({ a, therapist, showDate }) {
         {a.mapsUrl && <a href={a.mapsUrl} target="_blank" rel="noreferrer">Open pin</a>}
       </div>
       {a.notes && <div style={{ fontSize: 13 }}><b>Notes</b><div style={{ color: "var(--ink-2)" }}>{a.notes}</div></div>}
+      <BookingActions a={a} therapists={therapists} onChanged={onChanged} />
       {!FADED.includes(a.status) && (
         <a href={`/checkout?booking=${a.bookingId || a.id}`} className="pill pill-accent"
           style={{ height: 44, display: "flex", alignItems: "center", justifyContent: "center", textDecoration: "none" }}>

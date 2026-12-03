@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createBlock, createBooking, searchClients } from "../../lib/data";
 import { atHour, fmtHour } from "../../lib/time";
 import { lateStart, EVENING_SURCHARGE_FROM, EVENING_SURCHARGE_AED } from "../../lib/rules";
+import { loadAreas, areaWarnings } from "../../lib/areas";
 
 const HOURS = Array.from({ length: 27 }, (_, i) => 10 + i * 0.5); // 10:00 to 23:00
 const LABEL_OPTIONS = [["outside_dubai", "Outside Dubai"], ["gift_card", "Paid by gift card"], ["package", "Package"], ["cash", "Cash"], ["vip", "VIP"]];
@@ -73,6 +74,8 @@ export function BookingDialog({ mode, dateStr, start, therapistId, day, services
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
+  const [areaData, setAreaData] = useState({ areas: [], rules: {} });
+  useEffect(() => { loadAreas().then(setAreaData).catch(() => {}); }, []);
 
   useEffect(() => {
     let live = true;
@@ -85,9 +88,13 @@ export function BookingDialog({ mode, dateStr, start, therapistId, day, services
   const servicesTotal = rows.reduce((sum, r) => sum + (svc(r.serviceId)?.price_aed || 0), 0) - (rows.length >= 2 ? 25 : 0);
   const surcharge = startH >= EVENING_SURCHARGE_FROM ? EVENING_SURCHARGE_AED : 0;
   const late = lateStart(startH);
+  const areaName = client ? (client.addresses?.find((a) => a.id === addressId) || client.addresses?.[0])?.area : newAddress.area;
   const conflicts = useMemo(
-    () => rows.flatMap((r) => conflictsFor(day, r.therapistId, startH, startH + durationOf(r), dateStr)),
-    [rows, startH, day, dateStr] // eslint-disable-line react-hooks/exhaustive-deps
+    () => [
+      ...rows.flatMap((r) => conflictsFor(day, r.therapistId, startH, startH + durationOf(r), dateStr)),
+      ...areaWarnings({ ...areaData, areaName, start: atHour(dateStr, startH), services: rows.map((r) => svc(r.serviceId)) }),
+    ],
+    [rows, startH, day, dateStr, areaData, areaName] // eslint-disable-line react-hooks/exhaustive-deps
   );
   const sameTherapistTwice = new Set(rows.map((r) => r.therapistId)).size !== rows.length;
   const hasClient = client || newClient.firstName.trim();
@@ -159,7 +166,8 @@ export function BookingDialog({ mode, dateStr, start, therapistId, day, services
         </label>
       ) : (
         <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: 8 }}>
-          <label style={lbl}>Area<input placeholder="e.g. JLT" value={newAddress.area} onChange={(e) => setNewAddress({ ...newAddress, area: e.target.value })} style={field} /></label>
+          <label style={lbl}>Area<input placeholder="e.g. JLT" list="lotus-areas" value={newAddress.area} onChange={(e) => setNewAddress({ ...newAddress, area: e.target.value })} style={field} /></label>
+          <datalist id="lotus-areas">{areaData.areas.map((a) => <option key={a.id} value={a.name} />)}</datalist>
           <label style={lbl}>Address<input value={newAddress.text} onChange={(e) => setNewAddress({ ...newAddress, text: e.target.value })} style={field} /></label>
           <label style={{ ...lbl, flexDirection: "row", alignItems: "center", fontWeight: 500 }}>
             <input type="checkbox" checked={newAddress.outsideDubai} onChange={(e) => setNewAddress({ ...newAddress, outsideDubai: e.target.checked })} /> Outside Dubai
