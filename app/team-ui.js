@@ -15,14 +15,14 @@ export const T = {
     noBookings: "No bookings on this day.", finished: "Finished", markFinished: "Treatment finished", newClient: "New client",
     pregnancy: "Pregnancy week", upperBody: "upper body only", noUpsell: "Do not upsell", notes: "Notes", with: "With",
     droppedBy: "Drop-off", pickedBy: "Pick-up", by: "by", notPlanned: "not planned yet", guest: "Guest", confirmDone: "Tap again to confirm",
-    couldNot: "Could not save. Check your connection and try again.",
+    couldNot: "Could not save. Check your connection and try again.", readyAt: "Therapist is ready at",
   },
   ar: {
     today: "اليوم", tomorrow: "غدًا", yesterday: "أمس", viewAs: "عرض كـ", loading: "جارٍ التحميل...", logout: "تسجيل الخروج",
     dropoff: "توصيل", pickup: "استلام", droppedOff: "تم التوصيل", pickedUp: "تم الاستلام", done: "تم",
     noRides: "لا توجد مشاوير في هذا اليوم.", booking: "الحجز", to: "إلى", therapists: "المعالِجات", car: "السيارة",
     access: "الدخول", outside: "خارج دبي", maps: "خرائط جوجل", waze: "ويز", lang: "English",
-    confirmDone: "اضغط مرة أخرى للتأكيد", couldNot: "تعذّر الحفظ. تأكد من الاتصال وحاول مرة أخرى.",
+    confirmDone: "اضغط مرة أخرى للتأكيد", readyAt: "المعالِجة جاهزة الساعة", couldNot: "تعذّر الحفظ. تأكد من الاتصال وحاول مرة أخرى.",
   },
 };
 

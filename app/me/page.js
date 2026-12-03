@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { loadTherapistDay, markFinished, mapsLinks } from "../../lib/team";
+import { loadTherapistDay, markFinished, mapsLinks, therapistReady } from "../../lib/team";
 import { AuthGate, OFFICE } from "../auth";
 import { PhoneShell, timeOf, card, bigButton } from "../team-ui";
 
@@ -11,6 +11,7 @@ function Bookings({ date, staffId, t }) {
   const [rows, setRows] = useState(null);
   const [error, setError] = useState(null);
   const [arming, setArming] = useState(null);
+  const [asked, setAsked] = useState({}); // item id -> message after asking for the pick-up
 
   const load = useCallback(() => {
     setError(null);
@@ -76,6 +77,22 @@ function Bookings({ date, staffId, t }) {
           <a href={links.google} target="_blank" rel="noreferrer" className="pill" style={{ flex: 1, height: 44, display: "flex", alignItems: "center", justifyContent: "center", textDecoration: "none" }}>{t.maps}</a>
           <a href={links.waze} target="_blank" rel="noreferrer" className="pill" style={{ flex: 1, height: 44, display: "flex", alignItems: "center", justifyContent: "center", textDecoration: "none" }}>{t.waze}</a>
         </div>
+        {["confirmed", "arrived", "finished"].includes(r.status) && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            <div style={{ display: "flex", gap: 8 }}>
+              {[[15, "Pick me up in 15 min"], [0, "Ready now"]].map(([m, label]) => (
+                <button key={m} onClick={async () => {
+                  try {
+                    const driver = await therapistReady(r.item_id, m);
+                    const at = timeOf(new Date(Date.now() + m * 60000).toISOString());
+                    setAsked({ ...asked, [r.item_id]: driver ? `${driver} knows to pick you up at ${at}.` : `The office knows you are ready at ${at} and will send a driver or an Uber.` });
+                  } catch { setError(t.couldNot); }
+                }} style={{ ...bigButton, height: 46, fontSize: 15, flex: 1, background: m ? "#e6eef7" : "#24476b", color: m ? "#24476b" : "#fff" }}>{label}</button>
+              ))}
+            </div>
+            {asked[r.item_id] && <div style={{ fontSize: 14, color: "#1f5b36" }}>{asked[r.item_id]}</div>}
+          </div>
+        )}
         {canFinish && (
           <button onClick={() => finish(r)} style={{ ...bigButton, background: arming === r.item_id ? "#1f5b36" : "var(--ink)", color: "#fff" }}>
             {arming === r.item_id ? t.confirmDone : t.markFinished}
