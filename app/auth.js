@@ -15,7 +15,7 @@ export function useStaff() {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) { if (live) window.location.replace("/login"); return; }
       await supabase.rpc("claim_staff");
-      const { data } = await supabase.from("staff").select("id, display_name, role").eq("auth_user_id", session.user.id).maybeSingle();
+      const { data } = await supabase.from("staff").select("id, display_name, role, preferred_language").eq("auth_user_id", session.user.id).maybeSingle();
       if (live) setState({ loading: false, staff: data || null, email: session.user.email });
     }
     check();
@@ -25,9 +25,18 @@ export function useStaff() {
   return state;
 }
 
-export function AuthGate({ children }) {
+export const OFFICE = ["owner", "ops_coordinator", "va"];
+const HOME = { therapist: "/me", driver: "/driver" };
+
+// allow: roles that may open this page. Others are sent to their own screen.
+export function AuthGate({ children, allow = OFFICE }) {
   const { loading, staff, email } = useStaff();
+  const wrongPage = loginRequired && staff && !allow.includes(staff.role);
+  useEffect(() => {
+    if (wrongPage) window.location.replace(HOME[staff.role] || "/calendar");
+  }, [wrongPage, staff]);
   if (!loginRequired) return children;
+  if (wrongPage) return <div style={{ padding: 40, color: "var(--muted)" }}>Opening your screen...</div>;
   if (loading) return <div style={{ padding: 40, color: "var(--muted)" }}>Loading LOTUS...</div>;
   if (!staff) {
     return (
