@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../../lib/supabase";
 import Nav from "../nav";
+import { AuthGate } from "../auth";
 
 const AREAS = ["Calendar", "Clients", "Bookings", "Drivers", "Therapist app", "Payments & checkout", "Packages & gift cards",
   "Team & payroll", "Reports", "Messages & Kyra", "Marketing", "Website & client booking", "Other"];
@@ -25,7 +26,7 @@ function remember(name) {
   try { localStorage.setItem("lotus-requester", name); } catch { /* storage not available */ }
 }
 
-export default function Requests() {
+function Requests() {
   const [rows, setRows] = useState([]);
   const [error, setError] = useState(null);
   const [form, setForm] = useState({ title: "", details: "", area: "Calendar", requested_by: "" });
@@ -171,4 +172,8 @@ export default function Requests() {
       </main>
     </div>
   );
+}
+
+export default function RequestsPage() {
+  return <AuthGate><Requests /></AuthGate>;
 }
