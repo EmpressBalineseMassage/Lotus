@@ -11,9 +11,10 @@ export default function Login() {
     e.preventDefault();
     if (isDemo) return setState("demo");
     setState("sending");
+    // A login is only useful when its email matches a team member: everyone else sees "not linked" and no data.
     const { error } = await supabase.auth.signInWithOtp({
       email,
-      options: { emailRedirectTo: `${window.location.origin}/calendar`, shouldCreateUser: false },
+      options: { emailRedirectTo: `${window.location.origin}/calendar`, shouldCreateUser: true },
     });
     setState(error ? "error" : "sent");
   }
