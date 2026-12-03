@@ -12,6 +12,9 @@ every appointment line with its therapist, service name, price after discount an
 the same time become one booking, so couples show as one booking with two therapists. Surcharges are kept as fee lines
 and are not drawn on the calendar. Former therapists are added as inactive team members.
 
-Packages, memberships and gift card balances are imported at switch-over from a fresh export, so the balances are current.
+Open gift cards (import_06) and active or paused packages (import_07) are imported too. Run them again at switch-over
+from a fresh export so balances are current: gift card balances update in place. Package sessions reserved in Fresha count
+as unused, because they are used at checkout in LOTUS. Old one-off memberships in Fresha are all expired or used, so they
+stay in Fresha's history only.
 At switch-over the imported Fresha bookings (source = 'fresha') are cleared and loaded again from a fresh export.
 Client IDs come from Fresha IDs, so they stay the same between runs.

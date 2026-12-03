@@ -393,6 +393,66 @@ def main(src, out, decisions_path=None):
               "from (values\n" + ",\n".join(part) + "\n) v(id, booking_id, therapist, starts_at, ends_at, service_name, category, kind, price, fresha_ref)\n"
               "left join staff s on s.display_name = v.therapist and s.role = 'therapist'\non conflict (id) do nothing;\n")
 
+    # ---------- open gift cards and packages (run again at switch-over with a fresh export) ----------
+    export_day = None
+    m = re.search(r"(\d{4}-\d{2}-\d{2})", os.path.basename(glob.glob(os.path.join(src, "*packages-list*"))[0]))
+    export_day = datetime.strptime(m.group(1), "%Y-%m-%d") if m else datetime.now()
+
+    def client_by_name(name):
+        fids = sorted({final(f) for f in name_to_fids.get(norm_name(name), [])})
+        return clients[fids[0]]["id"] if fids else None
+
+    gift = read(src, "*gift-card-list*")
+    grow = []
+    for _, r in gift[gift["Status"] == "Active"].iterrows():
+        bal = float(clean(r["Closing balance"]) or 0)
+        if bal <= 0:
+            continue
+        grow.append(f"({q(uid('gift', clean(r['Code'])))},{q(clean(r['Code']).upper())},{float(clean(r['Issued value']) or 0)},{bal},"
+                    f"{q((clean(r['Issue date']) or '')[:10] or None)},{q((clean(r['Expiry date']) or '')[:10] or None)},"
+                    f"{q(client_by_name(r['Purchased by']))},'fresha','active')")
+    if grow:
+        write("import_06_gift_cards.sql",
+              "insert into gift_cards (id, code, issued_value_aed, balance_aed, issued_on, expires_on, purchaser_client_id, source, status) values\n"
+              + ",\n".join(grow) + "\non conflict (code) do update set balance_aed = excluded.balance_aed, expires_on = excluded.expires_on;\n")
+
+    KEYWORDS = ["Balinese", "Foot", "Reflexology", "Deep Tissue", "Sport", "Lymphatic", "Madero", "Muscle Relief", "Prenatal", "Postnatal",
+                "Aromatherapy", "Hot Stone", "Cupping", "Warm Oil"]
+    pk = read(src, "*packages-list*")
+    prow = []
+    pitems = []
+    unmatched_pk = []
+    for _, r in pk[pk["Status"].isin(["Active", "Paused"])].iterrows():
+        name = clean(r["Name"]) or "Fresha package"
+        cid = client_by_name(r["Client"])
+        if not cid:
+            unmatched_pk.append(name)
+            continue
+        total = int(float(clean(r["# Benefits included"]) or 0))
+        used = int(float(clean(r["# Benefits redeemed"]) or 0))  # reserved sessions are used at checkout in LOTUS
+        value = float(clean(r["Sale value"]) or 0)
+        expires = (export_day + timedelta(days=int(float(clean(r["Days to expiry"]) or 0)))).strftime("%Y-%m-%d")
+        sold = (clean(r["Sale date"]) or "")[:10] or None
+        pid = uid("package", name, r["Client"], sold)
+        status = "paused" if r["Status"] == "Paused" else "active"
+        prow.append(f"({q(pid)},{q(cid)},{q(name)},{value},{q(sold)},{q(expires)},{q(status)},{q('Imported from Fresha')},{q(pid)})")
+        kind = "surcharge" if "surcharge" in name.lower() else "service"
+        words = [k for k in KEYWORDS if k.lower() in name.lower()]
+        dur = re.search(r"(\d{2,3})\s*min", name, re.I)
+        per = round(value / total, 2) if total else 0
+        svc_sql = "'{}'::uuid[]" if kind == "surcharge" or not words else (
+            "array(select id from services where category in ('massage', 'prenatal') and (" + " or ".join(f"name ilike {q('%' + w + '%')}" for w in words) + ")"
+            + (f" and duration_min = {int(dur.group(1))}" if dur else "") + ")")
+        pitems.append(f"select {q(uid('pkgitem', pid))}::uuid, {q(pid)}::uuid, {q(name)}, {q(kind)}, ids, {total}, {used}, "
+                      f"coalesce((select max(price_aed) from services where id = any(ids)), {50 if kind == 'surcharge' else per}), {per} "
+                      f"from (select {svc_sql} as ids) x")
+    if prow:
+        write("import_07_packages.sql",
+              "insert into client_packages (id, client_id, name, price_aed, starts_on, expires_on, status, notes, fresha_ref) values\n"
+              + ",\n".join(prow) + "\non conflict (id) do nothing;\n"
+              "insert into client_package_items (id, client_package_id, label, kind, service_ids, sessions_total, sessions_used, list_value_aed, paid_per_session_aed)\n"
+              + "\nunion all\n".join(pitems) + "\non conflict (id) do nothing;\n")
+
     net = sum(x["price"] for x in items)
     summary = [
         f"Clients in Fresha: {len(clients)}",
@@ -406,6 +466,7 @@ def main(src, out, decisions_path=None):
         "Appointment names matching more than one client card (picked by visit dates): "
         + f"{sum(guessed.values())} lines, {len(guessed)} names",
         f"Appointment names with no client card: {sum(unmatched.values())} lines, {len(unmatched)} names",
+        f"Open gift cards: {len(grow)}; open packages: {len(prow)}" + (f" (not matched to a client: {', '.join(unmatched_pk)})" if unmatched_pk else ""),
         "",
         "SQL files, run in this order:",
         *files,
