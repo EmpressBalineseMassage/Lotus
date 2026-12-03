@@ -13,7 +13,8 @@ const DONE = ["checked_out", "cancelled", "no_show", "forfeited"];
 // and a move needs an owner.
 export default function BookingActions({ a, therapists, onChanged }) {
   const { staff } = useStaff();
-  const isOwner = !loginRequired || staff?.role === "owner";
+  // owners and the operations executive may make an exception to the 3-hour rule
+  const canExcept = !loginRequired || ["owner", "va"].includes(staff?.role);
   const [mode, setMode] = useState(null); // "move" | "cancel" | "no_show"
   const [date, setDate] = useState(a.start.toLocaleDateString("en-CA", { timeZone: TZ }));
   const [time, setTime] = useState(fmt(a.start));
@@ -54,10 +55,10 @@ export default function BookingActions({ a, therapists, onChanged }) {
 
       {mode && late && mode !== "no_show" && (
         <div style={{ fontSize: 13, padding: "8px 10px", borderRadius: 10, background: "#fff3de", color: "#6e4300" }}>
-          Less than 3 hours to go. {mode === "cancel" ? "Cancelling now forfeits the booking (the client pays or loses the session)." : "Moving needs an owner."}
-          {isOwner && (
+          Less than 3 hours to go. {mode === "cancel" ? "Cancelling now forfeits the booking (the client pays or loses the session)." : "Moving needs an exception from the operations executive or an owner."}
+          {canExcept && (
             <label style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 6 }}>
-              <input type="checkbox" checked={override} onChange={(e) => setOverride(e.target.checked)} /> Owner exception: {mode === "cancel" ? "cancel without forfeit" : "allow the move"}
+              <input type="checkbox" checked={override} onChange={(e) => setOverride(e.target.checked)} /> Exception: {mode === "cancel" ? "cancel without forfeit" : "allow the move"}
             </label>
           )}
         </div>

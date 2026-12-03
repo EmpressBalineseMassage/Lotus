@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { loadRidesDay, saveRide, addUber, removeUber } from "../../lib/rides";
+import { loadRidesDay, saveRide, addUber, removeUber, uberLink, startPointFor } from "../../lib/rides";
 import { isDemo } from "../../lib/supabase";
 import { dubaiToday, shiftDate, fmt, TZ, atHour } from "../../lib/time";
 import Nav from "../nav";
@@ -63,7 +63,7 @@ function RideEditor({ b, kind, drivers, vehicles, dateStr, onSave }) {
   );
 }
 
-function UberRow({ b, onAdd, onRemove }) {
+function UberRow({ b, onAdd, onRemove, bookings, base }) {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ therapistId: b.therapists[0]?.id || "", cost: "", note: "" });
   return (
@@ -75,7 +75,18 @@ function UberRow({ b, onAdd, onRemove }) {
           <button aria-label="Remove Uber" onClick={() => onRemove(u.id)} style={{ border: 0, background: "transparent", cursor: "pointer", fontSize: 14 }}>&times;</button>
         </span>
       ))}
-      {!open && <button className="pill" style={{ height: 30, fontSize: 12 }} onClick={() => setOpen(true)}>+ Add Uber</button>}
+      {b.therapists.map((t) => {
+        const dest = { text: [b.addressText, b.area, "Dubai"].filter(Boolean).join(", "), lat: b.lat, lng: b.lng, nickname: b.client };
+        return (
+          <span key={t.id} style={{ display: "flex", gap: 4 }}>
+            <a className="pill" style={{ height: 30, fontSize: 12, display: "flex", alignItems: "center", textDecoration: "none" }} target="_blank" rel="noreferrer"
+              href={uberLink(startPointFor(b, t.id, bookings, base), dest)} title="Opens Uber with pick-up and drop-off filled in">Uber there{b.therapists.length > 1 ? ` (${t.name})` : ""}</a>
+            <a className="pill" style={{ height: 30, fontSize: 12, display: "flex", alignItems: "center", textDecoration: "none" }} target="_blank" rel="noreferrer"
+              href={uberLink(dest, { ...base, nickname: "Empress base" })} title="Opens Uber from the client back to base">back</a>
+          </span>
+        );
+      })}
+      {!open && <button className="pill" style={{ height: 30, fontSize: 12 }} onClick={() => setOpen(true)}>+ Log Uber cost</button>}
       {open && (
         <form style={{ display: "flex", flexWrap: "wrap", gap: 6 }} onSubmit={async (e) => {
           e.preventDefault();
@@ -141,6 +152,13 @@ function Rides() {
     return per;
   }, [data]);
 
+  // a driver is free if none of his stops is within 45 minutes of this time
+  const driverFreeAt = (when) => data.drivers.some((d) => !(plan.get(d.id) || []).some((s) => Math.abs(s.r.plannedAt - when) < 45 * 60000));
+  const transportFlag = (b) => {
+    if (b.rides.dropoff || b.ubers.length) return null;
+    const when = new Date(b.start.getTime() - b.setup * 60000);
+    return driverFreeAt(when) ? "Needs a driver or an Uber to get there" : `No driver free at ${fmt(when)}: book an Uber (button below fills in the trip)`;
+  };
   const missing = data.bookings.reduce((n, b) => n + (b.rides.dropoff ? 0 : 1) + (b.rides.pickup ? 0 : 1), 0);
   const pretty = new Date(`${date}T12:00:00+04:00`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short", timeZone: TZ });
 
@@ -179,7 +197,8 @@ function Rides() {
               </div>
               <RideEditor b={b} kind="dropoff" drivers={data.drivers} vehicles={data.vehicles} dateStr={date} onSave={wrap(saveRide)} />
               <RideEditor b={b} kind="pickup" drivers={data.drivers} vehicles={data.vehicles} dateStr={date} onSave={wrap(saveRide)} />
-              <UberRow b={b} onAdd={wrap(addUber)} onRemove={wrap(removeUber)} />
+              {transportFlag(b) && <div style={{ fontSize: 13, fontWeight: 600, color: "#8a1f1f" }}>{transportFlag(b)}</div>}
+              <UberRow b={b} onAdd={wrap(addUber)} onRemove={wrap(removeUber)} bookings={data.bookings} base={data.base || { text: "JVC, Dubai" }} />
             </article>
           ))}
         </section>

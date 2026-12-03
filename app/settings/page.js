@@ -21,7 +21,7 @@ function Msg({ error, ok }) {
 
 function MemberForm({ m, pay, seesPay, isOwner, vehicles, onSaved, onCancel }) {
   const [f, setF] = useState(m);
-  const [p, setP] = useState(pay || { commission_pct: "", monthly_salary_aed: "", holiday_overtime_aed: "", notes: "" });
+  const [p, setP] = useState(pay || { commission_pct: m.role === "therapist" ? 5 : 0, monthly_salary_aed: "", holiday_overtime_aed: m.role === "va" ? 0 : 50, notes: "" });
   const [error, setError] = useState(null);
   const toggleDay = (d) => setF({ ...f, weekly_day_off: f.weekly_day_off.includes(d) ? f.weekly_day_off.filter((x) => x !== d) : [...f.weekly_day_off, d].sort() });
   async function save(e) {
@@ -59,10 +59,10 @@ function MemberForm({ m, pay, seesPay, isOwner, vehicles, onSaved, onCancel }) {
       )}
       {seesPay && canPay && f.id && (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", padding: 10, borderRadius: 10, background: "var(--ground)", fontSize: 13 }}>
-          <b>Pay</b> <span style={{ color: "var(--muted)" }}>(only owners and the VA see this)</span>
+          <b>Pay</b> <span style={{ color: "var(--muted)" }}>(only owners see this)</span>
           {f.role === "therapist" && <label style={{ display: "flex", gap: 6, alignItems: "center" }}>Commission <input inputMode="decimal" value={p.commission_pct} onChange={(e) => setP({ ...p, commission_pct: e.target.value })} style={{ ...field, width: 70 }} disabled={!isOwner} aria-label="Commission percent" />%</label>}
           <label style={{ display: "flex", gap: 6, alignItems: "center" }}>Salary AED <input inputMode="decimal" value={p.monthly_salary_aed} onChange={(e) => setP({ ...p, monthly_salary_aed: e.target.value })} style={{ ...field, width: 100 }} disabled={!isOwner} aria-label="Monthly salary" />/month</label>
-          <label style={{ display: "flex", gap: 6, alignItems: "center" }}>Public holiday extra AED <input inputMode="decimal" value={p.holiday_overtime_aed} onChange={(e) => setP({ ...p, holiday_overtime_aed: e.target.value })} style={{ ...field, width: 80 }} disabled={!isOwner} aria-label="Public holiday extra per booking" />per booking</label>
+          <label style={{ display: "flex", gap: 6, alignItems: "center" }}>Public holiday extra AED <input inputMode="decimal" value={p.holiday_overtime_aed} onChange={(e) => setP({ ...p, holiday_overtime_aed: e.target.value })} style={{ ...field, width: 80 }} disabled={!isOwner} aria-label="Public holiday extra per day worked" />per public holiday worked</label>
         </div>
       )}
       {f.role === "driver" && f.id && (
@@ -96,7 +96,7 @@ function Team({ isOwner }) {
         {isOwner && <button className="pill pill-accent" onClick={() => setEdit({ display_name: "", full_name: "", role: "therapist", email: "", phone: "", preferred_language: "en", weekly_day_off: [], active: true })}>+ Add team member</button>}
         <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 13, marginLeft: "auto" }}><input type="checkbox" checked={showFormer} onChange={(e) => setShowFormer(e.target.checked)} /> Show former team members</label>
       </div>
-      {edit && !edit.id && <MemberForm m={edit} seesPay={data.seesPay} isOwner={isOwner} vehicles={data.vehicles} onSaved={() => { setEdit(null); load(); }} onCancel={() => setEdit(null)} />}
+      {edit && !edit.id && <MemberForm m={edit} seesPay={isOwner} isOwner={isOwner} vehicles={data.vehicles} onSaved={() => { setEdit(null); load(); }} onCancel={() => setEdit(null)} />}
       {groups.map((g) => {
         const people = data.staff.filter((s) => s.role === g && (showFormer || s.active));
         if (!people.length) return null;
@@ -104,13 +104,13 @@ function Team({ isOwner }) {
           <div key={g} style={box}>
             <h2 style={{ margin: 0, fontSize: 15 }}>{ROLES[g]}s</h2>
             {people.map((s) => edit?.id === s.id ? (
-              <MemberForm key={s.id} m={edit} pay={data.pay[s.id]} seesPay={data.seesPay} isOwner={isOwner} vehicles={data.vehicles} onSaved={() => { setEdit(null); load(); }} onCancel={() => setEdit(null)} />
+              <MemberForm key={s.id} m={edit} pay={data.pay[s.id]} seesPay={isOwner} isOwner={isOwner} vehicles={data.vehicles} onSaved={() => { setEdit(null); load(); }} onCancel={() => setEdit(null)} />
             ) : (
               <div key={s.id} style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", fontSize: 14, opacity: s.active ? 1 : 0.5, paddingBottom: 6, borderBottom: "1px solid #f1ebe8" }}>
                 <b style={{ minWidth: 120 }}>{s.display_name}</b>
                 {s.full_name !== s.display_name && <span style={{ color: "var(--ink-2)" }}>{s.full_name}</span>}
                 {["therapist", "driver"].includes(s.role) && <span style={{ fontSize: 12, color: "var(--muted)" }}>off: {s.weekly_day_off.map((d) => WEEKDAYS[d]).join(", ") || "-"}</span>}
-                {data.seesPay && s.role === "therapist" && data.pay[s.id] && <span style={{ fontSize: 12, color: "var(--muted)" }}>{Number(data.pay[s.id].commission_pct)}% commission</span>}
+                {isOwner && s.role === "therapist" && data.pay[s.id] && <span style={{ fontSize: 12, color: "var(--muted)" }}>{Number(data.pay[s.id].commission_pct)}% commission</span>}
                 <span style={{ fontSize: 12, color: s.auth_user_id ? "#1f5b36" : "var(--muted)" }}>{s.auth_user_id ? "has logged in" : s.email ? `login: ${s.email}` : "no login email"}</span>
                 <button className="pill" style={{ marginLeft: "auto", height: 30 }} onClick={() => setEdit({ ...s, weekly_day_off: s.weekly_day_off || [] })}>{isOwner ? "Edit" : "View"}</button>
               </div>
@@ -204,7 +204,8 @@ function Business({ isOwner }) {
       <form style={box} onSubmit={async (e) => { e.preventDefault(); try { await saveBusiness(b); setMsg({ ok: "Saved. New invoices use these details." }); } catch (err) { setMsg({ error: err.message }); } }}>
         <h2 style={{ margin: 0, fontSize: 15 }}>On every tax invoice</h2>
         <Msg {...msg} />
-        {[["trading_name", "Trading name"], ["legal_name", "Legal name"], ["trn", "VAT registration number (TRN)"], ["email", "Email"], ["phone", "Phone"]].map(([k, l]) => (
+        {[["trading_name", "Trading name"], ["legal_name", "Legal name"], ["trn", "VAT registration number (TRN)"], ["email", "Email"], ["phone", "Phone"],
+          ["invoice_from_email", "Invoices are e-mailed from"], ["base_address", "Where the team starts (for Uber pick-ups)"]].map(([k, l]) => (
           <label key={k} style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, fontWeight: 600, color: "var(--ink-2)" }}>{l}
             <input value={b[k] || ""} onChange={set(k)} style={field} disabled={!isOwner} /></label>
         ))}
@@ -212,6 +213,10 @@ function Business({ isOwner }) {
           <textarea rows={2} value={b.address || ""} onChange={set("address")} style={{ ...field, height: "auto", padding: 8 }} disabled={!isOwner} /></label>
         <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, fontWeight: 600, color: "var(--ink-2)" }}>Footer (e.g. bank details, thank-you line)
           <textarea rows={2} value={b.invoice_footer || ""} onChange={set("invoice_footer")} style={{ ...field, height: "auto", padding: 8 }} disabled={!isOwner} /></label>
+        <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14 }}>
+          <input type="checkbox" checked={!!b.show_commission_to_therapists} onChange={(e) => setB({ ...b, show_commission_to_therapists: e.target.checked })} disabled={!isOwner} />
+          Show therapists their commission per booking in their phone screen (they always see the price)
+        </label>
         {isOwner && <button className="pill pill-accent" style={{ alignSelf: "flex-start" }}>Save</button>}
       </form>
       <div style={box}>

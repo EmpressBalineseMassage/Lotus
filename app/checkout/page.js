@@ -1,14 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { loadCheckout, checkout, creditSale, METHODS } from "../../lib/sales";
+import { loadCheckout, checkout, creditSale, emailInvoice, METHODS } from "../../lib/sales";
 import { usablePackages, findGiftCard } from "../../lib/packages";
 import { priceBooking } from "../../lib/pricing";
 import { EVENING_SURCHARGE_FROM } from "../../lib/rules";
 import { isDemo } from "../../lib/supabase";
 import { fmt, hoursFrom, TZ } from "../../lib/time";
 import Nav from "../nav";
-import { AuthGate, useStaff, loginRequired } from "../auth";
+import { AuthGate } from "../auth";
 
 const field = { height: 38, border: "1px solid var(--line-2)", borderRadius: 10, padding: "0 10px", font: "inherit", fontSize: 14, background: "var(--card)" };
 const box = { background: "var(--card)", border: "1px solid var(--line)", borderRadius: 14, padding: 14, display: "flex", flexDirection: "column", gap: 10 };
@@ -24,9 +24,15 @@ function Row({ label, value, strong, muted }) {
   );
 }
 
-function PaidSale({ s, onCredit }) {
+function PaidSale({ s, onCredit, clientEmail }) {
   const [reason, setReason] = useState("");
   const [open, setOpen] = useState(false);
+  const [to, setTo] = useState(s.emailed_to || clientEmail || "");
+  const [mail, setMail] = useState(null);
+  async function send() {
+    setMail("Sending...");
+    try { const r = await emailInvoice(s.id, to.trim() || null); setMail(`Sent to ${r.sent}.`); } catch (e) { setMail(e.message); }
+  }
   return (
     <div style={{ ...box, background: s.kind === "credit_note" ? "#faf7f6" : "var(--card)" }}>
       <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
@@ -34,6 +40,12 @@ function PaidSale({ s, onCredit }) {
         <span style={{ fontSize: 13, color: "var(--ink-2)" }}>{aed(Number(s.total_aed) + Number(s.tips_aed || 0))}</span>
         {s.status === "credited" && <span style={{ fontSize: 12, color: "var(--muted)" }}>reversed by a credit note</span>}
         <a href={`/invoice?id=${s.id}`} style={{ marginLeft: "auto", fontSize: 13 }}>Open {s.kind === "credit_note" ? "credit note" : "tax invoice"}</a>
+      </div>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", fontSize: 13 }}>
+        <input type="email" value={to} onChange={(e) => setTo(e.target.value)} placeholder="client@email.com" style={{ ...field, height: 34, minWidth: 220 }} aria-label="Send invoice to" />
+        <button className="pill" onClick={send}>E-mail {s.kind === "credit_note" ? "credit note" : "invoice"}</button>
+        {s.emailed_at && !mail && <span style={{ color: "var(--muted)" }}>sent to {s.emailed_to}</span>}
+        {mail && <span>{mail}</span>}
       </div>
       {s.kind === "invoice" && s.status === "paid" && !open && (
         <button className="pill" style={{ alignSelf: "flex-start" }} onClick={() => setOpen(true)}>Reopen with a credit note</button>
@@ -68,8 +80,6 @@ function GiftCardCheck({ code }) {
 const fits = (u, item) => u.kind === "service" && (u.service_ids.includes(item.serviceId) || item.price <= Number(u.list_value_aed));
 
 function Checkout() {
-  const { staff } = useStaff();
-  const isOwner = !loginRequired || staff?.role === "owner";
   const [bookingId, setBookingId] = useState(null);
   const [data, setData] = useState(null);
   const [usable, setUsable] = useState([]);
@@ -167,9 +177,16 @@ function Checkout() {
         tips_aed: price.tipsAed, notes, part_payment_approved: partOk,
       };
       const payments = pays.filter((p) => num(p.amount)).map((p) => ({ method: p.method, amount_aed: num(p.amount), reference: p.reference.trim() }));
-      await checkout({ sale, lines: finish ? lines() : [], payments, finish, redemptions: finish ? redemptions() : [] });
+      const saleId = await checkout({ sale, lines: finish ? lines() : [], payments, finish, redemptions: finish ? redemptions() : [] });
       setPays([{ method: "card_link", amount: "", reference: "" }]);
-      setDoneMsg(finish ? "Checked out. The tax invoice is ready below." : "Payment saved. The booking is now confirmed.");
+      let mailNote = "";
+      if (finish) {
+        if (b.client.email) {
+          try { const r = await emailInvoice(saleId); mailNote = ` The tax invoice was e-mailed to ${r.sent}.`; }
+          catch (err) { mailNote = ` The invoice was not e-mailed: ${err.message}`; }
+        } else mailNote = " There is no e-mail address on the client card: add one and press E-mail invoice.";
+      }
+      setDoneMsg(finish ? `Checked out.${mailNote}` : "Payment saved. The booking is now confirmed.");
       load();
     } catch (e) { setError(e.message); } finally { setBusy(false); }
   }
@@ -206,7 +223,7 @@ function Checkout() {
               <a href={`/calendar`} style={{ marginLeft: "auto", fontSize: 13 }}>Back to calendar</a>
             </div>
 
-            {paidSales.map((s) => <PaidSale key={s.id} s={s} onCredit={onCredit} />)}
+            {paidSales.map((s) => <PaidSale key={s.id} s={s} onCredit={onCredit} clientEmail={b.client.email} />)}
 
             {!checkedOut && price && (
               <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "flex-start" }}>
@@ -303,9 +320,9 @@ function Checkout() {
                   {prepaid > 0 && <Row label="Paid before" value={`- ${aed(prepaid)}`} />}
                   {newPays > 0 && <Row label="Paying now" value={`- ${aed(newPays)}`} />}
                   <Row label={stillOpen >= 0 ? "Still open" : "Too much paid"} value={aed(Math.abs(stillOpen))} strong />
-                  {stillOpen > 0.004 && isOwner && (
+                  {stillOpen > 0.004 && (
                     <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13 }}>
-                      <input type="checkbox" checked={partOk} onChange={(e) => setPartOk(e.target.checked)} /> I approve a part payment
+                      <input type="checkbox" checked={partOk} onChange={(e) => setPartOk(e.target.checked)} /> Part payment approved (the rest stays open)
                     </label>
                   )}
                   <button className="pill pill-accent" style={{ height: 46 }} disabled={busy || (stillOpen > 0.004 && !partOk) || stillOpen < -0.004} onClick={() => submit(true)}>

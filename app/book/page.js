@@ -123,6 +123,7 @@ export default function BookOnline() {
                 ))}
               </div>
               <TreatmentPicker menu={menu} value={s1} onChange={setS1} label={who === "couple" ? "First person" : null} />
+              <p style={{ margin: 0, fontSize: 13, color: "var(--ink-2)" }}>For sound healing (Harmony Transcendence), please message us on WhatsApp so we can arrange it with our sound healer.</p>
               {who === "couple" && (
                 <>
                   <TreatmentPicker menu={menu} value={s2} onChange={setS2} label="Second person" />

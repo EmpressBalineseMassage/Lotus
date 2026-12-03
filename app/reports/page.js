@@ -283,6 +283,7 @@ function Exports({ range }) {
 function Reports() {
   const { staff } = useStaff();
   const sees = !loginRequired || ["owner", "va"].includes(staff?.role);
+  const isOwner = !loginRequired || staff?.role === "owner"; // pay and earnings: owners only
   const [tab, setTab] = useState("overview");
   useEffect(() => { if (!sees) setTab("clients"); }, [sees]);
   const [range, setRange] = useState(() => { const [, a, b] = presets()[0]; return { from: a, to: b }; });
@@ -297,15 +298,15 @@ function Reports() {
       <main style={{ maxWidth: 1150, margin: "0 auto", padding: 16, display: "flex", flexDirection: "column", gap: 14 }}>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <h1 style={{ margin: "0 12px 0 0", fontSize: 24 }}>Reports</h1>
-          {(sees ? [["overview", "Sales"], ["vat", "VAT"], ["payroll", "Payroll"], ["team", "Therapists"], ["clients", "Clients"], ["export", "Xero export"]] : [["clients", "Clients"]]).map(([k, l]) => (
+          {(sees ? [["overview", "Sales"], ["vat", "VAT"], ...(isOwner ? [["payroll", "Payroll"], ["team", "Therapists"]] : []), ["clients", "Clients"], ["export", "Xero export"]] : [["clients", "Clients"]]).map(([k, l]) => (
             <button key={k} className={`pill${tab === k ? " pill-dark" : ""}`} onClick={() => setTab(k)}>{l}</button>
           ))}
         </div>
         {["overview", "vat", "payroll", "team", "export"].includes(tab) && <Range range={range} setRange={setRange} />}
         {tab === "overview" && <Overview range={range} />}
         {tab === "vat" && <Vat range={range} />}
-        {tab === "payroll" && <Payroll range={range} />}
-        {tab === "team" && <Team range={range} />}
+        {tab === "payroll" && isOwner && <Payroll range={range} />}
+        {tab === "team" && isOwner && <Team range={range} />}
         {tab === "clients" && <Clients sees={sees} />}
         {tab === "export" && <Exports range={range} />}
       </main>
