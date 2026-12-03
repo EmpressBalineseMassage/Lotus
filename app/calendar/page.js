@@ -1,16 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { loadDay, loadServices, pregnancyWeek } from "../../lib/data";
+import { loadDay, loadServices, loadTotals, pregnancyWeek } from "../../lib/data";
 import { isDemo } from "../../lib/supabase";
-import { dubaiToday, shiftDate, fmt, fmtHour, hoursFrom, TZ } from "../../lib/time";
+import { dubaiToday, shiftDate, fmt, fmtHour, hoursFrom, TZ, weekStart, monthStart, addMonths, daysBetween } from "../../lib/time";
 import { BookingDialog, BlockDialog } from "./dialogs";
 import Nav from "../nav";
-import { AuthGate } from "../auth";
+import { AuthGate, useStaff, loginRequired } from "../auth";
 
 const H0 = 10;          // first hour shown
 const H1 = 24;          // last hour shown (23:00 starts fit)
-const PX = 64;          // pixels per hour
+const ZOOM = { S: 44, M: 64, L: 92 };   // pixels per hour
+const MODES = [["day", "Day"], ["3day", "3 days"], ["week", "Week"], ["month", "Month"]];
+const SPAN = { day: 1, "3day": 3, week: 7 };
 
 const STATUS = {
   booked_unpaid: { label: "Booked, awaiting payment", bg: "#fff6e6", bd: "#e5be78", dot: "#b26b00" },
@@ -29,14 +31,38 @@ const LABELS = {
   package: { text: "Package", bg: "#e6eef7", fg: "#24476b" },
   cash: { text: "Cash", bg: "#e9f3ec", fg: "#235a38" },
   vip: { text: "VIP", bg: "#2b2024", fg: "#fff" },
+  influencer: { text: "Influencer", bg: "#efe6f8", fg: "#4b2f6b" },
 };
 
 const BLOCK_KIND = { event: "Event", blocked: "Blocked", leave: "Leave", sick: "Sick" };
 const HATCH = "repeating-linear-gradient(135deg, #ece6e3 0 6px, #f7f3f1 6px 12px)";
+const FADED = ["cancelled", "no_show", "forfeited"];
+const ctl = { height: 36, border: "1px solid var(--line-2)", borderRadius: 18, padding: "0 12px", font: "inherit", fontSize: 13, background: "var(--card)" };
+const aed = (n) => `AED ${Math.round(n).toLocaleString("en-US")}`;
+const initials = (name) => name.split(" ").map((p) => p[0]).join("").slice(0, 2);
+const prettyDay = (d, opts = { weekday: "long", day: "numeric", month: "short" }) =>
+  new Date(`${d}T12:00:00+04:00`).toLocaleDateString("en-GB", { ...opts, timeZone: TZ });
+const dayOf = (date) => date.toLocaleDateString("en-CA", { timeZone: TZ });
+
+function remembered(key, fallback) {
+  try { return localStorage.getItem(key) || fallback; } catch { return fallback; }
+}
+function remember(key, value) {
+  try { localStorage.setItem(key, value); } catch { /* storage not available */ }
+}
+
+// Owners and the VA see totals; the ops coordinator, therapists and drivers do not.
+function useSeesRevenue() {
+  const { staff } = useStaff();
+  if (!loginRequired) return true;
+  return !!staff && ["owner", "va"].includes(staff.role);
+}
 
 function Calendar() {
   const [date, setDate] = useState(dubaiToday());
-  const [day, setDay] = useState({ therapists: [], appts: [], blocks: [] });
+  const [mode, setModeState] = useState("day");
+  const [zoom, setZoomState] = useState("M");
+  const [days, setDays] = useState([]);        // [{ date, therapists, appts, blocks }]
   const [services, setServices] = useState([]);
   const [error, setError] = useState(null);
   const [selId, setSelId] = useState(null);
@@ -45,11 +71,30 @@ function Calendar() {
   const [slot, setSlot] = useState(null);      // { tid, h } under the mouse
   const [menu, setMenu] = useState(null);      // { tid, h, x, y }
   const [dialog, setDialog] = useState(null);  // { type, tid, h }
+  const seesRevenue = useSeesRevenue();
+  const PX = ZOOM[zoom] || ZOOM.M;
+
+  useEffect(() => {
+    const m = remembered("lotus-cal-mode", "day");
+    if (MODES.some(([k]) => k === m)) setModeState(m);
+    setZoomState(remembered("lotus-cal-zoom", "M"));
+  }, []);
+  const setMode = (m) => { setModeState(m); remember("lotus-cal-mode", m); };
+  const setZoom = (z) => { setZoomState(z); remember("lotus-cal-zoom", z); };
+
+  // The dates on screen: the chosen day, the next 3 days, or Monday to Sunday.
+  const dates = useMemo(() => {
+    if (mode === "month") return [];
+    const first = mode === "week" ? weekStart(date) : date;
+    return Array.from({ length: SPAN[mode] }, (_, i) => shiftDate(first, i));
+  }, [date, mode]);
 
   const reload = useCallback(() => {
     setError(null);
-    return loadDay(date).then(setDay).catch((e) => setError(e.message));
-  }, [date]);
+    if (!dates.length) return Promise.resolve();
+    return Promise.all(dates.map((d) => loadDay(d).then((x) => ({ date: d, ...x }))))
+      .then(setDays).catch((e) => setError(e.message));
+  }, [dates]);
 
   useEffect(() => { reload(); }, [reload]);
   useEffect(() => { loadServices().then(setServices).catch((e) => setError(e.message)); }, []);
@@ -59,15 +104,29 @@ function Calendar() {
     return () => window.removeEventListener("keydown", close);
   }, []);
 
-  const sel = useMemo(() => day.appts.find((a) => a.id === selId) || null, [day, selId]);
-  const columns = useMemo(() => {
-    if (view === "all") return day.therapists;
-    if (view === "working") return day.therapists.filter((t) => !t.off);
-    return day.therapists.filter((t) => t.id === view);
-  }, [day, view]);
+  const day = (mode === "day" && days[0]?.date === date && days[0]) || { date, therapists: [], appts: [], blocks: [] };
+  const allTherapists = days[0]?.therapists || [];
+  const allAppts = useMemo(() => days.flatMap((d) => d.appts), [days]);
+  const sel = useMemo(() => allAppts.find((a) => a.id === selId) || null, [allAppts, selId]);
+  const therapistName = (id) => allTherapists.find((t) => t.id === id)?.name;
+
+  const pick = useCallback((list) => {
+    if (view === "all") return list;
+    if (view === "working") return list.filter((t) => !t.off);
+    return list.filter((t) => t.id === view);
+  }, [view]);
+  const columns = useMemo(() => pick(day.therapists), [day, pick]);
+
   const hourOf = (d) => hoursFrom(date, d);
   const nowTop = date === dubaiToday() ? (hourOf(new Date()) - H0) * PX : null;
-  const prettyDate = new Date(`${date}T12:00:00+04:00`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short", timeZone: TZ });
+
+  const step = (dir) => {
+    if (mode === "month") return setDate(addMonths(monthStart(date), dir));
+    setDate(shiftDate(date, dir * SPAN[mode]));
+  };
+  const title = mode === "day" ? prettyDay(date)
+    : mode === "month" ? prettyDay(date, { month: "long", year: "numeric" })
+    : `${prettyDay(dates[0], { day: "numeric", month: "short" })} to ${prettyDay(dates[dates.length - 1], { day: "numeric", month: "short" })}`;
 
   const slotAt = (e) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -79,6 +138,25 @@ function Calendar() {
     setDialog({ type, tid: menu.tid, h: menu.h });
     setMenu(null);
   }
+  const openDay = (d) => { setDate(d); setMode("day"); };
+
+  const hoverHandlers = (a) => ({
+    onMouseEnter: (e) => { setSlot(null); setHover({ appt: a, x: e.clientX, y: e.clientY }); },
+    onMouseMove: (e) => setHover({ appt: a, x: e.clientX, y: e.clientY }),
+    onMouseLeave: () => setHover(null),
+    onFocus: (e) => { const r = e.currentTarget.getBoundingClientRect(); setHover({ appt: a, x: r.right, y: r.top }); },
+    onBlur: () => setHover(null),
+  });
+
+  const hourLabels = (
+    <div style={{ position: "relative", height: (H1 - H0) * PX }}>
+      {Array.from({ length: H1 - H0 }, (_, i) => (
+        <div key={i} style={{ position: "absolute", top: i * PX + 2, right: 8, fontSize: 11, color: "var(--muted)" }}>
+          {String(H0 + i).padStart(2, "0")}:00
+        </div>
+      ))}
+    </div>
+  );
 
   return (
     <div style={{ minHeight: "100vh", display: "flex", flexWrap: "wrap" }}>
@@ -87,138 +165,209 @@ function Calendar() {
           <div className="wordmark" style={{ fontSize: 24, marginRight: 8 }}>LOTUS</div>
           <Nav />
           <button className="pill" onClick={() => setDate(dubaiToday())}>Today</button>
-          <button className="pill" aria-label="Previous day" onClick={() => setDate(shiftDate(date, -1))}>&#8249;</button>
-          <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Pick a date"
-            style={{ height: 36, border: "1px solid var(--line-2)", borderRadius: 18, padding: "0 12px", font: "inherit", fontSize: 13 }} />
-          <button className="pill" aria-label="Next day" onClick={() => setDate(shiftDate(date, 1))}>&#8250;</button>
-          <strong style={{ fontSize: 15 }}>{prettyDate}</strong>
-          <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, color: "var(--ink-2)" }}>
-            Show
-            <select value={view} onChange={(e) => setView(e.target.value)}
-              style={{ height: 36, border: "1px solid var(--line-2)", borderRadius: 18, padding: "0 12px", font: "inherit", fontSize: 13, background: "var(--card)" }}>
-              <option value="working">Working today ({day.therapists.filter((t) => !t.off).length})</option>
-              <option value="all">All therapists ({day.therapists.length})</option>
-              {day.therapists.map((t) => <option key={t.id} value={t.id}>{t.name}{t.off ? " (day off)" : ""}</option>)}
-            </select>
-          </label>
+          <button className="pill" aria-label="Previous" onClick={() => step(-1)}>&#8249;</button>
+          <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Pick a date" style={ctl} />
+          <button className="pill" aria-label="Next" onClick={() => step(1)}>&#8250;</button>
+          <strong style={{ fontSize: 15 }}>{title}</strong>
+          <div role="group" aria-label="Calendar view" style={{ display: "flex", border: "1px solid var(--line-2)", borderRadius: 18, overflow: "hidden" }}>
+            {MODES.map(([k, label]) => (
+              <button key={k} onClick={() => setMode(k)} aria-pressed={mode === k}
+                style={{ height: 34, padding: "0 12px", border: 0, font: "inherit", fontSize: 13, fontWeight: 600,
+                  background: mode === k ? "var(--ink)" : "var(--card)", color: mode === k ? "#fff" : "var(--ink)" }}>{label}</button>
+            ))}
+          </div>
+          {mode !== "month" && (
+            <>
+              <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, color: "var(--ink-2)" }}>
+                Show
+                <select value={view} onChange={(e) => setView(e.target.value)} style={ctl}>
+                  <option value="working">Working ({(mode === "day" ? day.therapists : allTherapists).filter((t) => !t.off).length})</option>
+                  <option value="all">All therapists ({allTherapists.length})</option>
+                  {allTherapists.map((t) => <option key={t.id} value={t.id}>{t.name}{mode === "day" && t.off ? " (day off)" : ""}</option>)}
+                </select>
+              </label>
+              <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, color: "var(--ink-2)" }}>
+                Size
+                <select value={zoom} onChange={(e) => setZoom(e.target.value)} style={ctl}>
+                  <option value="S">Small</option><option value="M">Medium</option><option value="L">Large</option>
+                </select>
+              </label>
+            </>
+          )}
           <div style={{ flex: 1 }} />
           {isDemo && <span style={{ fontSize: 12, padding: "6px 12px", borderRadius: 14, background: "#fff3de", color: "#6e4300", fontWeight: 600 }}>Sample data</span>}
           <button className="pill pill-accent" style={{ height: 40 }}
-            onClick={() => columns[0] && setDialog({ type: "single", tid: columns[0].id, h: 12 })}>+ New booking</button>
+            onClick={() => {
+              const t = pick(allTherapists)[0] || allTherapists[0];
+              if (!t) return;
+              if (mode !== "day") setMode("day");
+              setDialog({ type: "single", tid: t.id, h: 12 });
+            }}>+ New booking</button>
         </header>
 
-        {error && <div style={{ padding: 16, color: "#a33" }}>Could not load the day: {error}</div>}
+        {seesRevenue && <RevenueStrip />}
 
-        <div style={{ overflowX: "auto", background: "var(--card)", flex: 1 }}>
-          <div style={{ minWidth: 56 + columns.length * 120, display: "grid", gridTemplateColumns: `56px repeat(${columns.length}, minmax(120px, 1fr))`, borderBottom: "1px solid var(--line)", position: "sticky", top: 0, background: "var(--card)", zIndex: 2 }}>
-            <div />
-            {columns.map((t) => (
-              <div key={t.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 8px", borderLeft: "1px solid #efe8e5" }}>
-                <div style={{ width: 32, height: 32, borderRadius: 16, background: "var(--accent-soft)", color: "#5e3b47", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 700 }}>
-                  {t.name.split(" ").map((p) => p[0]).join("").slice(0, 2)}
-                </div>
-                <div>
-                  <div style={{ fontSize: 13, fontWeight: 600 }}>{t.name}</div>
-                  <div style={{ fontSize: 11, color: "var(--muted)" }}>
-                    {t.off ? "Day off" : `${day.appts.filter((a) => a.therapistId === t.id).length} bookings`}
+        {error && <div style={{ padding: 16, color: "#a33" }}>Could not load the calendar: {error}</div>}
+
+        {mode === "month" && <MonthGrid date={date} seesRevenue={seesRevenue} onOpenDay={openDay} />}
+
+        {(mode === "3day" || mode === "week") && (
+          <div style={{ overflowX: "auto", background: "var(--card)", flex: 1 }}>
+            <div style={{ minWidth: 56 + dates.length * 150, display: "grid", gridTemplateColumns: `56px repeat(${dates.length}, minmax(150px, 1fr))`, borderBottom: "1px solid var(--line)", position: "sticky", top: 0, background: "var(--card)", zIndex: 2 }}>
+              <div />
+              {days.map((d) => {
+                const shown = pick(d.therapists);
+                const live = d.appts.filter((a) => !FADED.includes(a.status) && shown.some((t) => t.id === a.therapistId));
+                return (
+                  <button key={d.date} onClick={() => openDay(d.date)} title="Open this day"
+                    style={{ textAlign: "left", padding: "10px 8px", border: 0, borderLeft: "1px solid #efe8e5", background: d.date === dubaiToday() ? "var(--accent-soft)" : "transparent", font: "inherit", color: "var(--ink)" }}>
+                    <div style={{ fontSize: 13, fontWeight: 600 }}>{prettyDay(d.date, { weekday: "short", day: "numeric", month: "short" })}</div>
+                    <div style={{ fontSize: 11, color: "var(--muted)" }}>
+                      {live.length} bookings, {shown.filter((t) => !t.off).length} working
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+            <div style={{ minWidth: 56 + dates.length * 150, display: "grid", gridTemplateColumns: `56px repeat(${dates.length}, minmax(150px, 1fr))` }}>
+              {hourLabels}
+              {days.map((d) => {
+                const lanes = pick(d.therapists);
+                const n = Math.max(lanes.length, 1);
+                const dayHour = (x) => hoursFrom(d.date, x);
+                return (
+                  <div key={d.date} style={{ position: "relative", height: (H1 - H0) * PX, borderLeft: "1px solid #e3d9d5",
+                    background: `repeating-linear-gradient(to bottom, #efe8e5 0 1px, transparent 1px ${PX / 2}px)` }}>
+                    {lanes.map((t, i) => d.blocks.filter((b) => b.therapistId === t.id).map((b) => {
+                      const top = Math.max(dayHour(b.start), H0), bottom = Math.min(dayHour(b.end), H1);
+                      if (bottom <= top) return null;
+                      return <div key={b.id} title={`${t.name}: ${BLOCK_KIND[b.kind] || "Blocked"}${b.note ? `, ${b.note}` : ""}`}
+                        style={{ position: "absolute", left: `${(i / n) * 100}%`, width: `${100 / n}%`, top: (top - H0) * PX, height: (bottom - top) * PX, background: HATCH }} />;
+                    }))}
+                    {lanes.map((t, i) => d.appts.filter((a) => a.therapistId === t.id).map((a) => {
+                      const st = STATUS[a.status] || STATUS.confirmed;
+                      const top = (dayHour(a.start) - H0) * PX;
+                      const h = Math.max(((a.end - a.start) / 3600000) * PX, 18);
+                      return (
+                        <button key={a.id} onClick={() => setSelId(a.id)} {...hoverHandlers(a)}
+                          aria-label={`${fmt(a.start)} ${a.client} with ${t.name}`}
+                          style={{ position: "absolute", left: `calc(${(i / n) * 100}% + 1px)`, width: `calc(${100 / n}% - 2px)`, top, height: h,
+                            padding: "2px 3px", textAlign: "left", background: st.bg, border: `1px solid ${st.bd}`, borderRadius: 5, overflow: "hidden",
+                            fontSize: 10, lineHeight: 1.25, color: "var(--ink)", opacity: FADED.includes(a.status) ? 0.5 : 1,
+                            boxShadow: selId === a.id ? "0 0 0 2px var(--accent)" : "none" }}>
+                          <b>{n > 3 ? initials(t.name) : t.name}</b> {fmt(a.start)}
+                          {n <= 3 && <div>{a.client}</div>}
+                        </button>
+                      );
+                    }))}
                   </div>
-                </div>
-              </div>
-            ))}
+                );
+              })}
+            </div>
           </div>
+        )}
 
-          <div style={{ minWidth: 56 + columns.length * 120, position: "relative", display: "grid", gridTemplateColumns: `56px repeat(${columns.length}, minmax(120px, 1fr))` }}>
-            <div style={{ position: "relative", height: (H1 - H0) * PX }}>
-              {Array.from({ length: H1 - H0 }, (_, i) => (
-                <div key={i} style={{ position: "absolute", top: i * PX + 2, right: 8, fontSize: 11, color: "var(--muted)" }}>
-                  {String(H0 + i).padStart(2, "0")}:00
+        {mode === "day" && (
+          <div style={{ overflowX: "auto", background: "var(--card)", flex: 1 }}>
+            <div style={{ minWidth: 56 + columns.length * 120, display: "grid", gridTemplateColumns: `56px repeat(${columns.length}, minmax(120px, 1fr))`, borderBottom: "1px solid var(--line)", position: "sticky", top: 0, background: "var(--card)", zIndex: 2 }}>
+              <div />
+              {columns.map((t) => (
+                <div key={t.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 8px", borderLeft: "1px solid #efe8e5" }}>
+                  <div style={{ width: 32, height: 32, borderRadius: 16, background: "var(--accent-soft)", color: "#5e3b47", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 700 }}>
+                    {initials(t.name)}
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 13, fontWeight: 600 }}>{t.name}</div>
+                    <div style={{ fontSize: 11, color: "var(--muted)" }}>
+                      {t.off ? "Day off" : `${day.appts.filter((a) => a.therapistId === t.id && !FADED.includes(a.status)).length} bookings`}
+                    </div>
+                  </div>
                 </div>
               ))}
             </div>
 
-            {columns.map((t) => (
-              <div key={t.id}
-                onMouseMove={(e) => setSlot({ tid: t.id, h: slotAt(e) })}
-                onMouseLeave={() => setSlot(null)}
-                onClick={(e) => setMenu({ tid: t.id, h: slotAt(e), x: e.clientX, y: e.clientY })}
-                style={{
-                  position: "relative", height: (H1 - H0) * PX, borderLeft: "1px solid #efe8e5", cursor: "pointer",
-                  background: t.off ? "repeating-linear-gradient(135deg, #f6f2f0 0 8px, #fbf9f8 8px 16px)"
-                    : `repeating-linear-gradient(to bottom, #efe8e5 0 1px, transparent 1px ${PX / 2}px)`,
-                }}>
-                {slot && slot.tid === t.id && !menu && (
-                  <div aria-hidden="true" style={{ position: "absolute", left: 2, right: 2, top: (slot.h - H0) * PX, height: PX / 2, borderRadius: 6, background: "rgba(125,82,96,0.10)", border: "1px dashed #c9a6b4", fontSize: 11, color: "#5e3b47", padding: "2px 6px" }}>
-                    {fmtHour(slot.h)} +
-                  </div>
-                )}
+            <div style={{ minWidth: 56 + columns.length * 120, position: "relative", display: "grid", gridTemplateColumns: `56px repeat(${columns.length}, minmax(120px, 1fr))` }}>
+              {hourLabels}
 
-                {t.restUntil && (
-                  <div title={`Resting until ${fmtHour(t.restUntil)}: 12 hours after last night's last booking`}
-                    style={{ position: "absolute", left: 4, right: 4, top: 0, height: (t.restUntil - H0) * PX, background: HATCH, borderRadius: 8, padding: "4px 7px", fontSize: 11, color: "var(--ink-2)", pointerEvents: "none" }}>
-                    <b>Rest</b> until {fmtHour(t.restUntil)}
-                  </div>
-                )}
-
-                {day.blocks.filter((b) => b.therapistId === t.id).map((b) => {
-                  const top = Math.max(hourOf(b.start), H0), bottom = Math.min(hourOf(b.end), H1);
-                  if (bottom <= top) return null;
-                  return (
-                    <div key={b.id} onClick={(e) => e.stopPropagation()} title={`${BLOCK_KIND[b.kind] || "Blocked"}${b.note ? `: ${b.note}` : ""}`}
-                      style={{ position: "absolute", left: 4, right: 4, top: (top - H0) * PX, height: (bottom - top) * PX, background: "#e4dcd9", border: "1px solid #cfc4c0", borderRadius: 8, padding: "4px 7px", fontSize: 11, color: "var(--ink-2)", overflow: "hidden", cursor: "default" }}>
-                      <b>{BLOCK_KIND[b.kind] || "Blocked"}</b> {fmt(b.start)} to {fmt(b.end)}
-                      {b.note && <div>{b.note}</div>}
+              {columns.map((t) => (
+                <div key={t.id}
+                  onMouseMove={(e) => setSlot({ tid: t.id, h: slotAt(e) })}
+                  onMouseLeave={() => setSlot(null)}
+                  onClick={(e) => setMenu({ tid: t.id, h: slotAt(e), x: e.clientX, y: e.clientY })}
+                  style={{
+                    position: "relative", height: (H1 - H0) * PX, borderLeft: "1px solid #efe8e5", cursor: "pointer",
+                    background: t.off ? "repeating-linear-gradient(135deg, #f6f2f0 0 8px, #fbf9f8 8px 16px)"
+                      : `repeating-linear-gradient(to bottom, #efe8e5 0 1px, transparent 1px ${PX / 2}px)`,
+                  }}>
+                  {slot && slot.tid === t.id && !menu && (
+                    <div aria-hidden="true" style={{ position: "absolute", left: 2, right: 2, top: (slot.h - H0) * PX, height: PX / 2, borderRadius: 6, background: "rgba(125,82,96,0.10)", border: "1px dashed #c9a6b4", fontSize: 11, color: "#5e3b47", padding: "2px 6px", overflow: "hidden" }}>
+                      {fmtHour(slot.h)} +
                     </div>
-                  );
-                })}
+                  )}
 
-                {day.appts.filter((a) => a.therapistId === t.id).map((a) => {
-                  const st = STATUS[a.status] || STATUS.confirmed;
-                  const top = (hourOf(a.start) - H0) * PX;
-                  const h = Math.max(((a.end - a.start) / 3600000) * PX, 28);
-                  const pre = (a.setup / 60) * PX;
-                  const post = (a.leave / 60) * PX;
-                  const faded = ["cancelled", "no_show", "forfeited"].includes(a.status);
-                  return (
-                    <div key={a.id} onClick={(e) => e.stopPropagation()} onMouseMove={(e) => e.stopPropagation()}>
-                      <div aria-hidden="true" style={{ position: "absolute", left: 4, right: 4, top: top - pre, height: pre, background: "repeating-linear-gradient(135deg, #f3eeec 0 5px, #faf7f6 5px 10px)", borderRadius: "6px 6px 0 0" }} />
-                      <div aria-hidden="true" style={{ position: "absolute", left: 4, right: 4, top: top + h, height: post, background: "repeating-linear-gradient(135deg, #f3eeec 0 5px, #faf7f6 5px 10px)", borderRadius: "0 0 6px 6px" }} />
-                      <button onClick={() => setSelId(a.id)}
-                        onMouseEnter={(e) => { setSlot(null); setHover({ appt: a, x: e.clientX, y: e.clientY }); }}
-                        onMouseMove={(e) => setHover({ appt: a, x: e.clientX, y: e.clientY })}
-                        onMouseLeave={() => setHover(null)}
-                        onFocus={(e) => { const r = e.currentTarget.getBoundingClientRect(); setHover({ appt: a, x: r.right, y: r.top }); }}
-                        onBlur={() => setHover(null)}
-                        style={{
-                          position: "absolute", left: 4, right: 4, top, height: h, padding: "4px 7px", textAlign: "left",
-                          background: st.bg, border: `1px solid ${st.bd}`, borderRadius: 8, overflow: "hidden", color: "var(--ink)",
-                          boxShadow: selId === a.id ? "0 0 0 2px var(--accent)" : "none", opacity: faded ? 0.55 : 1,
-                          display: "flex", flexDirection: "column", gap: 1, zIndex: 1,
-                        }}>
-                        <span style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11, fontWeight: 700 }}>
-                          <span style={{ width: 7, height: 7, borderRadius: 4, background: st.dot, flex: "0 0 7px" }} />
-                          {fmt(a.start)} {a.client}
-                        </span>
-                        {a.labels.length > 0 && (
-                          <span style={{ display: "flex", gap: 3, flexWrap: "wrap" }}>
-                            {a.labels.map((l) => LABELS[l] && (
-                              <span key={l} style={{ fontSize: 10, padding: "0 6px", borderRadius: 8, background: LABELS[l].bg, color: LABELS[l].fg }}>{LABELS[l].text}</span>
-                            ))}
+                  {t.restUntil && (
+                    <div title={`Resting until ${fmtHour(t.restUntil)}: 12 hours after last night's last booking`}
+                      style={{ position: "absolute", left: 4, right: 4, top: 0, height: (t.restUntil - H0) * PX, background: HATCH, borderRadius: 8, padding: "4px 7px", fontSize: 11, color: "var(--ink-2)", pointerEvents: "none", overflow: "hidden" }}>
+                      <b>Rest</b> until {fmtHour(t.restUntil)}
+                    </div>
+                  )}
+
+                  {day.blocks.filter((b) => b.therapistId === t.id).map((b) => {
+                    const top = Math.max(hourOf(b.start), H0), bottom = Math.min(hourOf(b.end), H1);
+                    if (bottom <= top) return null;
+                    return (
+                      <div key={b.id} onClick={(e) => e.stopPropagation()} title={`${BLOCK_KIND[b.kind] || "Blocked"}${b.note ? `: ${b.note}` : ""}`}
+                        style={{ position: "absolute", left: 4, right: 4, top: (top - H0) * PX, height: (bottom - top) * PX, background: "#e4dcd9", border: "1px solid #cfc4c0", borderRadius: 8, padding: "4px 7px", fontSize: 11, color: "var(--ink-2)", overflow: "hidden", cursor: "default" }}>
+                        <b>{BLOCK_KIND[b.kind] || "Blocked"}</b> {fmt(b.start)} to {fmt(b.end)}
+                        {b.note && <div>{b.note}</div>}
+                      </div>
+                    );
+                  })}
+
+                  {day.appts.filter((a) => a.therapistId === t.id).map((a) => {
+                    const st = STATUS[a.status] || STATUS.confirmed;
+                    const top = (hourOf(a.start) - H0) * PX;
+                    const h = Math.max(((a.end - a.start) / 3600000) * PX, 28);
+                    const pre = (a.setup / 60) * PX;
+                    const post = (a.leave / 60) * PX;
+                    const faded = FADED.includes(a.status);
+                    return (
+                      <div key={a.id} onClick={(e) => e.stopPropagation()} onMouseMove={(e) => e.stopPropagation()}>
+                        <div aria-hidden="true" style={{ position: "absolute", left: 4, right: 4, top: top - pre, height: pre, background: "repeating-linear-gradient(135deg, #f3eeec 0 5px, #faf7f6 5px 10px)", borderRadius: "6px 6px 0 0" }} />
+                        <div aria-hidden="true" style={{ position: "absolute", left: 4, right: 4, top: top + h, height: post, background: "repeating-linear-gradient(135deg, #f3eeec 0 5px, #faf7f6 5px 10px)", borderRadius: "0 0 6px 6px" }} />
+                        <button onClick={() => setSelId(a.id)} {...hoverHandlers(a)}
+                          style={{
+                            position: "absolute", left: 4, right: 4, top, height: h, padding: "4px 7px", textAlign: "left",
+                            background: st.bg, border: `1px solid ${st.bd}`, borderRadius: 8, overflow: "hidden", color: "var(--ink)",
+                            boxShadow: selId === a.id ? "0 0 0 2px var(--accent)" : "none", opacity: faded ? 0.55 : 1,
+                            display: "flex", flexDirection: "column", gap: 1, zIndex: 1,
+                          }}>
+                          <span style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11, fontWeight: 700 }}>
+                            <span style={{ width: 7, height: 7, borderRadius: 4, background: st.dot, flex: "0 0 7px" }} />
+                            {fmt(a.start)} {a.client}
                           </span>
-                        )}
-                        <span style={{ fontSize: 11, color: "var(--ink-2)" }}>{a.service}</span>
-                        <span style={{ fontSize: 11, color: "var(--muted)" }}>{a.area}</span>
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            ))}
+                          {a.labels.length > 0 && (
+                            <span style={{ display: "flex", gap: 3, flexWrap: "wrap" }}>
+                              {a.labels.map((l) => LABELS[l] && (
+                                <span key={l} style={{ fontSize: 10, padding: "0 6px", borderRadius: 8, background: LABELS[l].bg, color: LABELS[l].fg }}>{LABELS[l].text}</span>
+                              ))}
+                            </span>
+                          )}
+                          <span style={{ fontSize: 11, color: "var(--ink-2)" }}>{a.service}</span>
+                          <span style={{ fontSize: 11, color: "var(--muted)" }}>{a.area}</span>
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
 
-            {nowTop !== null && nowTop > 0 && nowTop < (H1 - H0) * PX && (
-              <div aria-hidden="true" style={{ position: "absolute", left: 50, right: 0, top: nowTop, height: 2, background: "var(--accent)", pointerEvents: "none" }} />
-            )}
+              {nowTop !== null && nowTop > 0 && nowTop < (H1 - H0) * PX && (
+                <div aria-hidden="true" style={{ position: "absolute", left: 50, right: 0, top: nowTop, height: 2, background: "var(--accent)", pointerEvents: "none" }} />
+              )}
+            </div>
           </div>
-        </div>
+        )}
 
         <footer style={{ display: "flex", flexWrap: "wrap", gap: 14, padding: "10px 20px", borderTop: "1px solid var(--line)", fontSize: 12, color: "var(--ink-2)" }}>
           {Object.entries(STATUS).slice(0, 5).map(([k, s]) => (
@@ -230,7 +379,9 @@ function Calendar() {
             <span style={{ width: 14, height: 8, background: "repeating-linear-gradient(135deg, #e6dedb 0 3px, #faf7f6 3px 6px)" }} />
             Set-up, leaving and rest time
           </span>
-          <span style={{ marginLeft: "auto", color: "var(--muted)" }}>Click an empty slot to book or block</span>
+          <span style={{ marginLeft: "auto", color: "var(--muted)" }}>
+            {mode === "day" ? "Click an empty slot to book or block" : "Click a day to open it"}
+          </span>
         </footer>
       </main>
 
@@ -254,7 +405,7 @@ function Calendar() {
         </>
       )}
 
-      {dialog && (dialog.type === "block" ? (
+      {dialog && mode === "day" && (dialog.type === "block" ? (
         <BlockDialog dateStr={date} start={dialog.h} therapistId={dialog.tid} day={day}
           onClose={() => setDialog(null)} onSaved={() => { setDialog(null); reload(); }} />
       ) : (
@@ -262,17 +413,90 @@ function Calendar() {
           onClose={() => setDialog(null)} onSaved={() => { setDialog(null); reload(); }} />
       ))}
 
-      {hover && <HoverCard h={hover} therapist={day.therapists.find((t) => t.id === hover.appt.therapistId)?.name} />}
+      {hover && <HoverCard h={hover} therapist={therapistName(hover.appt.therapistId)} showDate={mode !== "day"} />}
 
       <aside aria-label="Booking details" style={{ flex: "0 0 320px", background: "var(--card)", borderLeft: "1px solid var(--line)", padding: 20, display: "flex", flexDirection: "column", gap: 14 }}>
         {!sel && <p style={{ color: "var(--muted)", fontSize: 13 }}>Click a booking to see its details.</p>}
-        {sel && <Details a={sel} therapist={day.therapists.find((t) => t.id === sel.therapistId)?.name} />}
+        {sel && <Details a={sel} therapist={therapistName(sel.therapistId)} showDate={mode !== "day"} />}
       </aside>
     </div>
   );
 }
 
-function HoverCard({ h, therapist }) {
+// Quick money view: booked value (after discount, without cancellations) for yesterday, today, this week and this month.
+function RevenueStrip() {
+  const today = dubaiToday();
+  const [totals, setTotals] = useState(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const from = [shiftDate(today, -1), weekStart(today), monthStart(today)].sort()[0];
+    const to = [shiftDate(weekStart(today), 7), addMonths(monthStart(today), 1)].sort()[1];
+    loadTotals(from, to).then(setTotals).catch(() => setFailed(true));
+  }, [today]);
+  if (failed) return null;
+  const sum = (a, b) => Object.entries(totals || {}).filter(([d]) => d >= a && d < b)
+    .reduce((s, [, v]) => ({ value: s.value + v.value, bookings: s.bookings + v.bookings }), { value: 0, bookings: 0 });
+  const cards = [
+    ["Yesterday", sum(shiftDate(today, -1), today)],
+    ["Today", sum(today, shiftDate(today, 1))],
+    ["This week", sum(weekStart(today), shiftDate(weekStart(today), 7))],
+    [prettyDay(today, { month: "long" }), sum(monthStart(today), addMonths(monthStart(today), 1))],
+  ];
+  return (
+    <section aria-label="Booked value" style={{ display: "flex", flexWrap: "wrap", gap: 10, padding: "10px 20px", background: "var(--ground)", borderBottom: "1px solid var(--line)" }}>
+      {cards.map(([label, v]) => (
+        <div key={label} style={{ flex: "1 1 140px", background: "var(--card)", border: "1px solid var(--line)", borderRadius: 12, padding: "8px 12px" }}>
+          <div style={{ fontSize: 11, color: "var(--muted)", fontWeight: 600, textTransform: "uppercase", letterSpacing: 0.5 }}>{label}</div>
+          <div style={{ fontSize: 18, fontWeight: 700 }}>{totals ? aed(v.value) : "..."}</div>
+          <div style={{ fontSize: 11, color: "var(--ink-2)" }}>{totals ? `${v.bookings} bookings` : ""}</div>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+function MonthGrid({ date, seesRevenue, onOpenDay }) {
+  const first = monthStart(date);
+  const gridStart = weekStart(first);
+  const next = addMonths(first, 1);
+  const weeks = Math.ceil(daysBetween(gridStart, next) / 7);
+  const gridEnd = shiftDate(gridStart, weeks * 7);
+  const [totals, setTotals] = useState({});
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    setTotals({});
+    setError(null);
+    loadTotals(gridStart, gridEnd).then(setTotals).catch((e) => setError(e.message));
+  }, [gridStart, gridEnd]);
+  const today = dubaiToday();
+  return (
+    <div style={{ background: "var(--card)", flex: 1, padding: 12, overflowX: "auto" }}>
+      {error && <div style={{ color: "#a33", padding: 8 }}>Could not load the month: {error}</div>}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(90px, 1fr))", gap: 6, minWidth: 660 }}>
+        {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
+          <div key={d} style={{ fontSize: 12, color: "var(--muted)", fontWeight: 600, padding: "0 6px" }}>{d}</div>
+        ))}
+        {Array.from({ length: weeks * 7 }, (_, i) => {
+          const d = shiftDate(gridStart, i);
+          const t = totals[d];
+          const inMonth = d >= first && d < next;
+          return (
+            <button key={d} onClick={() => onOpenDay(d)} aria-label={`Open ${prettyDay(d)}`}
+              style={{ minHeight: 86, textAlign: "left", padding: 8, borderRadius: 10, font: "inherit", color: "var(--ink)",
+                border: d === today ? "2px solid var(--accent)" : "1px solid var(--line)", background: inMonth ? "var(--card)" : "var(--ground)",
+                opacity: inMonth ? 1 : 0.6, display: "flex", flexDirection: "column", gap: 4 }}>
+              <span style={{ fontSize: 13, fontWeight: 700 }}>{Number(d.slice(8))}</span>
+              {t && t.bookings > 0 && <span style={{ fontSize: 12 }}>{t.bookings} bookings</span>}
+              {t && t.bookings > 0 && seesRevenue && <span style={{ fontSize: 12, color: "var(--ink-2)" }}>{aed(t.value)}</span>}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function HoverCard({ h, therapist, showDate }) {
   const a = h.appt;
   const st = STATUS[a.status] || STATUS.confirmed;
   const W = 300;
@@ -293,7 +517,7 @@ function HoverCard({ h, therapist }) {
         {a.isNew && <span style={{ fontSize: 11, fontWeight: 700, padding: "1px 8px", borderRadius: 10, background: "#2e7d4f", color: "#fff" }}>NEW CLIENT</span>}
       </div>
       <div style={row}><span style={key}>Phone</span><span>{a.phone || "Not saved"}</span></div>
-      <div style={row}><span style={key}>Time</span><span>{fmt(a.start)} to {fmt(a.end)} with {therapist}</span></div>
+      <div style={row}><span style={key}>Time</span><span>{showDate ? `${prettyDay(dayOf(a.start), { weekday: "short", day: "numeric", month: "short" })}, ` : ""}{fmt(a.start)} to {fmt(a.end)} with {therapist}</span></div>
       <div style={row}><span style={key}>Treatment</span><span>{a.service}{a.couple && !/couple/i.test(a.service) ? " (couple)" : ""}</span></div>
       <div style={row}><span style={key}>Value</span><span>{a.price != null ? `AED ${a.price.toLocaleString("en-US")}${a.couple && /couple/i.test(a.service) ? " couple total" : ""}` : "Not set"}</span></div>
       <div style={row}><span style={key}>Address</span><span>{a.area}{a.address ? `, ${a.address}` : ""}</span></div>
@@ -310,7 +534,7 @@ function HoverCard({ h, therapist }) {
   );
 }
 
-function Details({ a, therapist }) {
+function Details({ a, therapist, showDate }) {
   const st = STATUS[a.status] || STATUS.confirmed;
   const week = pregnancyWeek(a.dueDate);
   return (
@@ -320,7 +544,7 @@ function Details({ a, therapist }) {
       </div>
       <div>
         <div style={{ fontSize: 22, fontWeight: 700 }}>{a.client}</div>
-        <div style={{ fontSize: 13, color: "var(--ink-2)" }}>{fmt(a.start)} to {fmt(a.end)} with {therapist}</div>
+        <div style={{ fontSize: 13, color: "var(--ink-2)" }}>{showDate ? `${prettyDay(dayOf(a.start))}, ` : ""}{fmt(a.start)} to {fmt(a.end)} with {therapist}</div>
       </div>
       <div style={{ padding: 12, borderRadius: 12, background: "var(--ground)", fontSize: 13 }}>
         <b>{a.service}</b>{a.couple && !/couple/i.test(a.service) ? " (couple booking)" : ""}
