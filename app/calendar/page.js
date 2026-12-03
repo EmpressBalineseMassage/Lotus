@@ -46,6 +46,8 @@ export default function Calendar() {
   const [day, setDay] = useState({ therapists: [], appts: [] });
   const [error, setError] = useState(null);
   const [selId, setSelId] = useState(null);
+  const [view, setView] = useState("working"); // "working", "all", or a therapist id
+  const [hover, setHover] = useState(null);    // { appt, x, y }
 
   useEffect(() => {
     let live = true;
@@ -55,7 +57,11 @@ export default function Calendar() {
   }, [date]);
 
   const sel = useMemo(() => day.appts.find((a) => a.id === selId) || null, [day, selId]);
-  const columns = day.therapists;
+  const columns = useMemo(() => {
+    if (view === "all") return day.therapists;
+    if (view === "working") return day.therapists.filter((t) => !t.off);
+    return day.therapists.filter((t) => t.id === view);
+  }, [day, view]);
   const nowTop = date === dubaiToday() ? (hourOf(new Date()) - H0) * PX : null;
   const prettyDate = new Date(`${date}T12:00:00+04:00`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short", timeZone: TZ });
 
@@ -70,6 +76,17 @@ export default function Calendar() {
             style={{ height: 36, border: "1px solid var(--line-2)", borderRadius: 18, padding: "0 12px", font: "inherit", fontSize: 13 }} />
           <button className="pill" aria-label="Next day" onClick={() => setDate(shiftDate(date, 1))}>&#8250;</button>
           <strong style={{ fontSize: 15 }}>{prettyDate}</strong>
+          <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, color: "var(--ink-2)" }}>
+            Show
+            <select value={view} onChange={(e) => setView(e.target.value)}
+              style={{ height: 36, border: "1px solid var(--line-2)", borderRadius: 18, padding: "0 12px", font: "inherit", fontSize: 13, background: "var(--card)" }}>
+              <option value="working">Working today ({day.therapists.filter((t) => !t.off).length})</option>
+              <option value="all">All therapists ({day.therapists.length})</option>
+              {day.therapists.map((t) => (
+                <option key={t.id} value={t.id}>{t.name}{t.off ? " (day off)" : ""}</option>
+              ))}
+            </select>
+          </label>
           <div style={{ flex: 1 }} />
           {isDemo && <span style={{ fontSize: 12, padding: "6px 12px", borderRadius: 14, background: "#fff3de", color: "#6e4300", fontWeight: 600 }}>Sample data</span>}
           <button className="pill pill-accent" style={{ height: 40 }} disabled>+ New booking</button>
@@ -122,7 +139,13 @@ export default function Calendar() {
                     <div key={a.id}>
                       <div aria-hidden="true" title="Set-up" style={{ position: "absolute", left: 4, right: 4, top: top - pre, height: pre, background: "repeating-linear-gradient(135deg, #f3eeec 0 5px, #faf7f6 5px 10px)", borderRadius: "6px 6px 0 0" }} />
                       <div aria-hidden="true" title="Leaving" style={{ position: "absolute", left: 4, right: 4, top: top + h, height: post, background: "repeating-linear-gradient(135deg, #f3eeec 0 5px, #faf7f6 5px 10px)", borderRadius: "0 0 6px 6px" }} />
-                      <button onClick={() => setSelId(a.id)} style={{
+                      <button onClick={() => setSelId(a.id)}
+                        onMouseEnter={(e) => setHover({ appt: a, x: e.clientX, y: e.clientY })}
+                        onMouseMove={(e) => setHover({ appt: a, x: e.clientX, y: e.clientY })}
+                        onMouseLeave={() => setHover(null)}
+                        onFocus={(e) => { const r = e.currentTarget.getBoundingClientRect(); setHover({ appt: a, x: r.right, y: r.top }); }}
+                        onBlur={() => setHover(null)}
+                        style={{
                         position: "absolute", left: 4, right: 4, top, height: h, padding: "4px 7px", textAlign: "left",
                         background: st.bg, border: `1px solid ${st.bd}`, borderRadius: 8, overflow: "hidden", color: "var(--ink)",
                         boxShadow: selId === a.id ? "0 0 0 2px var(--accent)" : "none", opacity: faded ? 0.55 : 1,
@@ -167,10 +190,51 @@ export default function Calendar() {
         </footer>
       </main>
 
+      {hover && <HoverCard h={hover} therapist={day.therapists.find((t) => t.id === hover.appt.therapistId)?.name} />}
+
       <aside aria-label="Booking details" style={{ flex: "0 0 320px", background: "var(--card)", borderLeft: "1px solid var(--line)", padding: 20, display: "flex", flexDirection: "column", gap: 14 }}>
         {!sel && <p style={{ color: "var(--muted)", fontSize: 13 }}>Click a booking to see its details.</p>}
         {sel && <Details a={sel} therapist={columns.find((t) => t.id === sel.therapistId)?.name} />}
       </aside>
+    </div>
+  );
+}
+
+function HoverCard({ h, therapist }) {
+  const a = h.appt;
+  const st = STATUS[a.status] || STATUS.confirmed;
+  const W = 300;
+  // Keep the card on screen: flip to the left of the mouse near the right edge, and up near the bottom.
+  const vw = typeof window !== "undefined" ? window.innerWidth : 1440;
+  const vh = typeof window !== "undefined" ? window.innerHeight : 900;
+  const left = h.x + 16 + W > vw ? h.x - W - 16 : h.x + 16;
+  const top = Math.min(h.y + 12, vh - 290);
+  const row = { display: "flex", gap: 8, fontSize: 13 };
+  const key = { color: "var(--muted)", width: 74, flex: "0 0 74px" };
+  return (
+    <div role="tooltip" style={{
+      position: "fixed", left, top, width: W, zIndex: 50, pointerEvents: "none",
+      background: "var(--card)", border: "1px solid var(--line-2)", borderRadius: 12,
+      boxShadow: "0 10px 30px rgba(43,32,36,0.18)", padding: 14, display: "flex", flexDirection: "column", gap: 7,
+    }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <strong style={{ fontSize: 15 }}>{a.client}</strong>
+        {a.isNew && <span style={{ fontSize: 11, fontWeight: 700, padding: "1px 8px", borderRadius: 10, background: "#2e7d4f", color: "#fff" }}>NEW CLIENT</span>}
+      </div>
+      <div style={row}><span style={key}>Phone</span><span>{a.phone || "Not saved"}</span></div>
+      <div style={row}><span style={key}>Time</span><span>{fmt(a.start)} to {fmt(a.end)} with {therapist}</span></div>
+      <div style={row}><span style={key}>Treatment</span><span>{a.service}{a.couple && !/couple/i.test(a.service) ? " (couple)" : ""}</span></div>
+      <div style={row}><span style={key}>Value</span><span>{a.price != null ? `AED ${a.price.toLocaleString("en-US")}${a.couple ? " couple total" : ""}` : "Not set"}</span></div>
+      <div style={row}><span style={key}>Address</span><span>{a.area}{a.address ? `, ${a.address}` : ""}</span></div>
+      <div style={row}><span style={key}>Status</span><span>{st.label}</span></div>
+      {(a.labels.length > 0 || a.doNotUpsell) && (
+        <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 2 }}>
+          {a.labels.map((l) => LABELS[l] && (
+            <span key={l} style={{ fontSize: 11, padding: "1px 8px", borderRadius: 10, background: LABELS[l].bg, color: LABELS[l].fg }}>{LABELS[l].text}</span>
+          ))}
+          {a.doNotUpsell && <span style={{ fontSize: 11, padding: "1px 8px", borderRadius: 10, background: "#fbe4e4", color: "#8a1f1f" }}>Do not upsell</span>}
+        </div>
+      )}
     </div>
   );
 }
@@ -188,7 +252,7 @@ function Details({ a, therapist }) {
         <div style={{ fontSize: 13, color: "var(--ink-2)" }}>{fmt(a.start)} to {fmt(a.end)} with {therapist}</div>
       </div>
       <div style={{ padding: 12, borderRadius: 12, background: "var(--ground)", fontSize: 13 }}>
-        <b>{a.service}</b>{a.couple ? " (couple booking)" : ""}
+        <b>{a.service}</b>{a.couple && !/couple/i.test(a.service) ? " (couple booking)" : ""}
       </div>
       <div style={{ padding: "10px 12px", borderRadius: 12, background: st.bg, border: `1px solid ${st.bd}`, fontSize: 13, fontWeight: 700 }}>
         {st.label}
