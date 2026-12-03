@@ -36,7 +36,7 @@ function Invoice() {
       <main style={{ maxWidth: 760, margin: "0 auto", padding: "32px 24px", display: "flex", flexDirection: "column", gap: 20, fontSize: 14 }}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
           <div>
-            <div style={{ fontFamily: "var(--font-serif, serif)", fontSize: 26, letterSpacing: 1 }}>{settings.trading_name || "Empress Balinese Massage"}</div>
+            <div style={{ fontFamily: "\"Cormorant Garamond\", serif", fontSize: 26, letterSpacing: 1 }}>{settings.trading_name || "Empress Balinese Massage"}</div>
             <div>{settings.legal_name || "Derko Empire FZC"}</div>
             {settings.address && <div style={{ whiteSpace: "pre-line" }}>{settings.address}</div>}
             {settings.email && <div>{settings.email}</div>}
