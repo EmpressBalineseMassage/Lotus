@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { UserMenu } from "./auth";
 
 const LINKS = [
   { href: "/calendar", label: "Calendar" },
@@ -21,6 +22,7 @@ export default function Nav() {
           }}>{l.label}</Link>
         );
       })}
+      <UserMenu />
     </nav>
   );
 }

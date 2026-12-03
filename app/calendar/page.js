@@ -6,6 +6,7 @@ import { isDemo } from "../../lib/supabase";
 import { dubaiToday, shiftDate, fmt, fmtHour, hoursFrom, TZ } from "../../lib/time";
 import { BookingDialog, BlockDialog } from "./dialogs";
 import Nav from "../nav";
+import { AuthGate } from "../auth";
 
 const H0 = 10;          // first hour shown
 const H1 = 24;          // last hour shown (23:00 starts fit)
@@ -33,7 +34,7 @@ const LABELS = {
 const BLOCK_KIND = { event: "Event", blocked: "Blocked", leave: "Leave", sick: "Sick" };
 const HATCH = "repeating-linear-gradient(135deg, #ece6e3 0 6px, #f7f3f1 6px 12px)";
 
-export default function Calendar() {
+function Calendar() {
   const [date, setDate] = useState(dubaiToday());
   const [day, setDay] = useState({ therapists: [], appts: [], blocks: [] });
   const [services, setServices] = useState([]);
@@ -342,4 +343,8 @@ function Details({ a, therapist }) {
       {a.notes && <div style={{ fontSize: 13 }}><b>Notes</b><div style={{ color: "var(--ink-2)" }}>{a.notes}</div></div>}
     </>
   );
+}
+
+export default function CalendarPage() {
+  return <AuthGate><Calendar /></AuthGate>;
 }
