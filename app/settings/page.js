@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { loadTeam, saveStaff, savePay, saveVehicle, loadAllServices, saveService, loadBusiness, saveBusiness, loadHolidays, addHoliday, removeHoliday, ROLES, WEEKDAYS } from "../../lib/settings";
 import { isDemo } from "../../lib/supabase";
 import { loadAreas, saveArea, saveRushHours } from "../../lib/areas";
+import { loadHistory, changedFields, exportAll, TABLE_NAMES } from "../../lib/history";
 import { TZ } from "../../lib/time";
 import Nav from "../nav";
 import { AuthGate, useStaff, loginRequired } from "../auth";
@@ -292,6 +293,68 @@ function Areas({ isOwner }) {
   );
 }
 
+const show = (v) => (v == null || v === "" ? "empty" : typeof v === "object" ? JSON.stringify(v) : String(v));
+const label = (r) => {
+  const d = r.new_data || r.old_data || {};
+  return [d.first_name, d.last_name].filter(Boolean).join(" ") || d.display_name || d.reference || d.number || d.name || d.code || d.label || d.area || "";
+};
+
+function History() {
+  const [table, setTable] = useState("");
+  const [rows, setRows] = useState(null);
+  const [q, setQ] = useState("");
+  const [error, setError] = useState(null);
+  const [progress, setProgress] = useState(null);
+  useEffect(() => { setRows(null); loadHistory({ table }).then(setRows).catch((e) => setError(e.message)); }, [table]);
+  const more = () => rows?.length && loadHistory({ table, before: rows[rows.length - 1].changed_at }).then((r) => setRows([...rows, ...r])).catch((e) => setError(e.message));
+  const visible = (rows || []).filter((r) => !q || JSON.stringify([r.new_data, r.old_data, r.who]).toLowerCase().includes(q.toLowerCase()));
+  async function download() {
+    setError(null); setProgress("Starting...");
+    try { await exportAll((t, n) => setProgress(`${t}: ${n} rows`)); setProgress("Downloaded."); } catch (e) { setError(e.message); setProgress(null); }
+  }
+  return (
+    <section style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <Msg error={error} />
+      <div style={box}>
+        <h2 style={{ margin: 0, fontSize: 15 }}>Download all data</h2>
+        <p style={{ margin: 0, fontSize: 13, color: "var(--ink-2)" }}>One file with every client, booking, invoice, package and setting. Keep it somewhere safe: it holds client details.</p>
+        <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+          <button className="pill pill-accent" onClick={download} disabled={progress && progress !== "Downloaded."}>Download everything</button>
+          {progress && <span style={{ fontSize: 13, color: "var(--ink-2)" }}>{progress}</span>}
+        </div>
+      </div>
+      <div style={box}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <h2 style={{ margin: "0 8px 0 0", fontSize: 15 }}>Who changed what</h2>
+          <select value={table} onChange={(e) => setTable(e.target.value)} style={field} aria-label="Kind of record">
+            <option value="">Everything</option>
+            {[...new Set(Object.keys(TABLE_NAMES))].map((t) => <option key={t} value={t}>{TABLE_NAMES[t]} ({t})</option>)}
+          </select>
+          <input placeholder="Find a name, number or value" value={q} onChange={(e) => setQ(e.target.value)} style={{ ...field, flex: 1, minWidth: 180 }} aria-label="Find in history" />
+        </div>
+        {!rows && <p style={{ margin: 0, color: "var(--muted)" }}>Loading...</p>}
+        {visible.map((r) => {
+          const changes = changedFields(r);
+          return (
+            <div key={r.id} style={{ fontSize: 13, padding: "8px 0", borderTop: "1px solid #f1ebe8", display: "flex", flexDirection: "column", gap: 2 }}>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <span style={{ color: "var(--muted)", minWidth: 130 }}>{new Date(r.changed_at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Dubai" })}</span>
+                <b>{r.who}</b>
+                <span>{r.action === "insert" ? "added" : r.action === "delete" ? "deleted" : "changed"} {TABLE_NAMES[r.table_name] || r.table_name}</span>
+                <span style={{ color: "var(--ink-2)" }}>{label(r)}</span>
+              </div>
+              {changes.slice(0, 6).map((c) => (
+                <div key={c.field} style={{ color: "var(--ink-2)", paddingLeft: 138 }}>{c.field.replace(/_/g, " ")}: {show(c.from)} &rarr; {show(c.to)}</div>
+              ))}
+            </div>
+          );
+        })}
+        {rows && rows.length >= 200 && <button className="pill" style={{ alignSelf: "flex-start" }} onClick={more}>Older changes</button>}
+      </div>
+    </section>
+  );
+}
+
 function Settings() {
   const { staff } = useStaff();
   const isOwner = !loginRequired || staff?.role === "owner";
@@ -307,7 +370,7 @@ function Settings() {
       <main style={{ maxWidth: 1000, margin: "0 auto", padding: 16, display: "flex", flexDirection: "column", gap: 14 }}>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <h1 style={{ margin: "0 12px 0 0", fontSize: 24 }}>Settings</h1>
-          {[["team", "Team"], ["cars", "Cars"], ["prices", "Prices"], ["areas", "Areas and rush hour"], ["business", "Business and holidays"]].map(([k, l]) => (
+          {[["team", "Team"], ["cars", "Cars"], ["prices", "Prices"], ["areas", "Areas and rush hour"], ["business", "Business and holidays"], ...(isOwner ? [["history", "History and download"]] : [])].map(([k, l]) => (
             <button key={k} className={`pill${tab === k ? " pill-dark" : ""}`} onClick={() => setTab(k)}>{l}</button>
           ))}
         </div>
@@ -317,6 +380,7 @@ function Settings() {
         {tab === "prices" && <Prices isOwner={isOwner} />}
         {tab === "areas" && <Areas isOwner={isOwner} />}
         {tab === "business" && <Business isOwner={isOwner} />}
+        {tab === "history" && isOwner && <History />}
       </main>
     </div>
   );

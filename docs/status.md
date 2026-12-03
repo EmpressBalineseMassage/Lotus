@@ -17,9 +17,11 @@ Until the login is switched on, the site shows sample data only.
 | Drivers | /rides | Drop-off and pick-up per booking with driver, time and car, each driver's run with warnings, Uber costs |
 | Phone screens | /driver, /me | Driver (Arabic or English) with Maps, Waze and Dropped off / Picked up; therapist with bookings, notes, pregnancy week, rides and Treatment finished |
 | Reports | /reports | Sales and payments by method, VAT by month, gift card and package balances, payroll, therapists, client lists (birthdays, postnatal, lapsed), lifetime value by source, Xero CSV |
-| Settings | /settings | Team, logins, days off, pay (owners and VA only), cars, prices, TRN and invoice details, public holidays |
+| Settings | /settings | Team, logins, days off, pay (owners and VA only), cars, prices, areas and rush hours, TRN and invoice details, public holidays, change history and full download (owners) |
+| Booking changes | calendar details | Confirm, move, cancel, no-show; 3-hour rule with owner exception; warnings for short notice, rush hour, unknown area, notice per treatment |
+| Online booking | /book | Clients choose treatment, area and day; free times by morning, afternoon and evening; request saved for the office. Off until go-live |
 | Requests | /requests | Wish list for LOTUS |
-| Fresha import | scripts/fresha_import.py | Clients, phones, addresses, 16,829 appointment lines; duplicate list for approval |
+| Fresha import | scripts/fresha_import.py | Clients, phones, addresses, 16,829 appointment lines, open gift cards and packages; duplicate list for approval |
 
 ## Waiting on Amna
 
@@ -30,8 +32,8 @@ Until the login is switched on, the site shows sample data only.
 
 ## Still to build
 
-- Booking rules in the calendar: changes up to 3 hours before (later is forfeited), short notice within 20 minutes of JVC, rush-hour no-go areas (list to approve)
-- Client self-booking page and client login (sessions left, never total spend)
+- Area list check (Settings, Areas and rush hour)
+- Client login to see sessions left (never total spend)
 - Tax invoice by email at checkout, payment links and automatic payment matching (Wio questions pending)
 - Packages, memberships and gift card balances from Fresha at switch-over
 - Phase 2: Kyra on WhatsApp, messages, marketing, reviews
