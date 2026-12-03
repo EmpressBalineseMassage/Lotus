@@ -6,13 +6,15 @@ import { UserMenu } from "./auth";
 
 const LINKS = [
   { href: "/calendar", label: "Calendar" },
+  { href: "/me", label: "Therapist app" },
+  { href: "/driver", label: "Driver app" },
   { href: "/requests", label: "Requests" },
 ];
 
 export default function Nav() {
   const path = usePathname();
   return (
-    <nav aria-label="Main menu" style={{ display: "flex", gap: 4 }}>
+    <nav aria-label="Main menu" style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
       {LINKS.map((l) => {
         const on = path?.startsWith(l.href);
         return (
