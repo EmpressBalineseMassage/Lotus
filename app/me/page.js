@@ -45,7 +45,11 @@ function Bookings({ date, staffId, t }) {
           {r.client_first_name}{r.guest_name ? ` + ${r.guest_name}` : ""}
           {r.is_new && <span style={{ marginInlineStart: 8, fontSize: 11, padding: "2px 8px", borderRadius: 10, background: "#2e7d4f", color: "#fff", verticalAlign: "middle" }}>{t.newClient}</span>}
         </div>
-        <div style={{ fontSize: 15 }}>{r.service}</div>
+        <div style={{ fontSize: 15, display: "flex", gap: 10, flexWrap: "wrap" }}>
+          <span>{r.service}</span>
+          {r.price_aed != null && <span style={{ fontWeight: 600 }}>AED {Number(r.price_aed).toLocaleString("en-US", { maximumFractionDigits: 2 })}</span>}
+          {r.commission_aed != null && <span style={{ color: "#1f5b36" }}>your commission AED {Number(r.commission_aed).toLocaleString("en-US", { maximumFractionDigits: 2 })}</span>}
+        </div>
         {r.partner_names && <div style={{ fontSize: 14 }}><b>{t.with}:</b> {r.partner_names}</div>}
         {(r.pregnancy_week || r.do_not_upsell) && (
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { createBlock, createBooking, searchClients } from "../../lib/data";
+import { allocationHint, createBlock, createBooking, searchClients } from "../../lib/data";
 import { atHour, fmtHour } from "../../lib/time";
 import { lateStart, EVENING_SURCHARGE_FROM, EVENING_SURCHARGE_AED } from "../../lib/rules";
 import { loadAreas, areaWarnings } from "../../lib/areas";
@@ -76,6 +76,8 @@ export function BookingDialog({ mode, dateStr, start, therapistId, day, services
   const [error, setError] = useState(null);
   const [areaData, setAreaData] = useState({ areas: [], rules: {} });
   useEffect(() => { loadAreas().then(setAreaData).catch(() => {}); }, []);
+  const [hint, setHint] = useState([]);
+  useEffect(() => { allocationHint(dateStr).then(setHint).catch(() => setHint([])); }, [dateStr]);
 
   useEffect(() => {
     let live = true;
@@ -194,7 +196,25 @@ export function BookingDialog({ mode, dateStr, start, therapistId, day, services
         </div>
       ))}
       {group && <button className="pill" style={{ alignSelf: "flex-start" }} onClick={() => setRows([...rows, { therapistId: firstOther, serviceId: defaultService, guestName: "" }])}>+ Add person</button>}
-      {group && rows.length >= 2 && <div style={{ fontSize: 12, color: "var(--muted)" }}>Couple and group price: AED 25 off the total. Fixed couple prices come with the pricing rules in phase 2.</div>}
+      {group && rows.length >= 2 && <div style={{ fontSize: 12, color: "var(--muted)" }}>Couple price: AED 25 off the total (Harmony and Mum + partner Balinese have fixed prices at checkout).</div>}
+      {hint.length > 0 && (() => {
+        // free at this time for the longest treatment chosen, then fairest first
+        const longest = Math.max(...rows.map(durationOf));
+        const free = hint.filter((h) => day.therapists.some((t) => t.id === h.staff_id) && !conflictsFor(day, h.staff_id, startH, startH + longest, dateStr).length);
+        const isNew = !client;
+        const order = [...free].sort((a, b) => (isNew ? a.new_client_rank - b.new_client_rank : a.earn_rank - b.earn_rank) || a.earn_rank - b.earn_rank).slice(0, 3);
+        if (!order.length) return <div style={{ fontSize: 13, color: "#8a4b00" }}>Nobody is free at this time.</div>;
+        return (
+          <div style={{ fontSize: 13, padding: "8px 10px", borderRadius: 10, background: "#e6eef7", color: "#24476b", display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+            <span>Fair turn{isNew ? " for a new client" : ""}:</span>
+            {order.map((h) => (
+              <button type="button" key={h.staff_id} className="pill" style={{ height: 30 }}
+                onClick={() => setRow(rows.findIndex((x) => x.therapistId === h.staff_id) >= 0 ? rows.findIndex((x) => x.therapistId === h.staff_id) : 0, { therapistId: h.staff_id })}>{h.name}</button>
+            ))}
+            <span style={{ color: "var(--muted)" }}>{isNew ? "fewest new clients this month" : "lowest earnings this month"}, free now</span>
+          </div>
+        );
+      })()}
 
       <fieldset style={{ border: 0, padding: 0, margin: 0, display: "flex", flexWrap: "wrap", gap: 12 }}>
         <legend style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }}>Labels</legend>
