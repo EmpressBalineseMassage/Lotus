@@ -1,7 +1,7 @@
 # LOTUS: what is built
 
 LOTUS runs in shadow next to Fresha. Nobody depends on it until every phase is done and tested.
-Until the login is switched on, the site shows sample data only.
+Login switched on 3 Dec 2026 for Amna, Mohamed and Kim; the database holds the team, cars and prices.
 
 ## Built
 
