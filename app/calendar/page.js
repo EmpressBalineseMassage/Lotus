@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { loadDay, pregnancyWeek } from "../../lib/data";
 import { isDemo } from "../../lib/supabase";
+import Nav from "../nav";
 
 const H0 = 10;          // first hour shown
 const H1 = 24;          // last hour shown (23:00 starts fit)
@@ -70,6 +71,7 @@ export default function Calendar() {
       <main style={{ flex: "999 1 560px", minWidth: 0, display: "flex", flexDirection: "column" }}>
         <header style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, padding: "12px 20px", background: "var(--card)", borderBottom: "1px solid var(--line)" }}>
           <div className="wordmark" style={{ fontSize: 24, marginRight: 8 }}>LOTUS</div>
+          <Nav />
           <button className="pill" onClick={() => setDate(dubaiToday())}>Today</button>
           <button className="pill" aria-label="Previous day" onClick={() => setDate(shiftDate(date, -1))}>&#8249;</button>
           <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Pick a date"
