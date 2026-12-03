@@ -50,7 +50,8 @@ export function PhoneShell({ role, title, children }) {
   }, [role, staff]);
   useEffect(() => {
     if (!office) return;
-    loadTeam(role).then((t) => { setTeam(t); setViewAs((v) => v || t[0]?.id || ""); }).catch(() => {});
+    const asked = new URLSearchParams(window.location.search).get("staff");
+    loadTeam(role).then((t) => { setTeam(t); setViewAs((v) => v || (t.some((m) => m.id === asked) ? asked : t[0]?.id) || ""); }).catch(() => {});
   }, [office, role]);
 
   const setLang = (l) => { setLangState(l); remember(`lotus-lang-${role}`, l); };
