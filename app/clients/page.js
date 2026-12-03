@@ -7,6 +7,8 @@ import { isDemo } from "../../lib/supabase";
 import { TZ } from "../../lib/time";
 import Nav from "../nav";
 import { AuthGate } from "../auth";
+import { SellPackage, OwnedPackage } from "../packages/ui";
+import { loadClientPackages } from "../../lib/packages";
 
 const field = { height: 38, border: "1px solid var(--line-2)", borderRadius: 10, padding: "0 10px", font: "inherit", fontSize: 14, background: "var(--card)", width: "100%" };
 const box = { background: "var(--card)", border: "1px solid var(--line)", borderRadius: 14, padding: 14, display: "flex", flexDirection: "column", gap: 10 };
@@ -217,6 +219,24 @@ function History({ c }) {
   );
 }
 
+function ClientPackages({ c }) {
+  const [rows, setRows] = useState([]);
+  const [selling, setSelling] = useState(false);
+  const load = useCallback(() => { loadClientPackages(c.id).then(setRows).catch(() => setRows([])); }, [c.id]);
+  useEffect(() => { load(); }, [load]);
+  return (
+    <section style={box}>
+      <div style={{ display: "flex", alignItems: "center" }}>
+        <h2 style={h2}>Packages and memberships</h2>
+        {!selling && <button className="pill" style={{ marginLeft: "auto" }} onClick={() => setSelling(true)}>+ Sell package</button>}
+      </div>
+      {selling && <SellPackage client={{ id: c.id, name: fullName(c) }} onDone={() => { setSelling(false); load(); }} />}
+      {rows.map((p) => <OwnedPackage key={p.id} p={p} onChanged={load} />)}
+      {!rows.length && !selling && <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>No packages.{c.household.length ? " Household members' packages can be used at the same address." : ""}</p>}
+    </section>
+  );
+}
+
 function Clients() {
   const [q, setQ] = useState("");
   const [list, setList] = useState([]);
@@ -305,6 +325,7 @@ function Clients() {
                 </div>
                 <div style={{ flex: "1 1 320px" }}><Addresses c={client} onSaved={load} setError={setError} /></div>
               </div>
+              <ClientPackages c={client} />
               <History c={client} />
             </>
           )}
