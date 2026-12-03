@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { loadRidesDay, saveRide, addUber, removeUber, uberLink, startPointFor } from "../../lib/rides";
+import { pickupsWaiting } from "../../lib/team";
 import { isDemo } from "../../lib/supabase";
 import { dubaiToday, shiftDate, fmt, TZ, atHour } from "../../lib/time";
 import Nav from "../nav";
@@ -113,6 +114,11 @@ function Rides() {
   const [data, setData] = useState({ bookings: [], drivers: [], vehicles: [] });
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [waiting, setWaiting] = useState([]);
+  useEffect(() => {
+    const poll = () => pickupsWaiting().then(setWaiting).catch(() => {});
+    poll(); const t = setInterval(poll, 30000); return () => clearInterval(t);
+  }, []);
 
   const reload = useCallback(() => {
     setError(null);
@@ -186,6 +192,16 @@ function Rides() {
           </div>
           <p style={{ margin: 0, fontSize: 12, color: "var(--muted)" }}>Times are when the driver should be at the client's address: set-up time before the booking, leaving time after it.</p>
           {error && <div style={{ padding: 12, borderRadius: 10, background: "#fbe4e4", color: "#8a1f1f", fontSize: 14 }}>{error}</div>}
+          {waiting.length > 0 && (
+            <div role="status" style={{ display: "flex", flexDirection: "column", gap: 6, padding: 12, borderRadius: 12, background: "#fff3de", border: "1px solid #e5be78" }}>
+              <b style={{ fontSize: 14 }}>Therapists asking to be picked up</b>
+              {waiting.map((w) => (
+                <div key={w.ride_id} style={{ fontSize: 14, color: !w.driver && !w.has_uber ? "#8a1f1f" : "var(--ink)", fontWeight: !w.driver && !w.has_uber ? 700 : 400 }}>
+                  {w.therapists} in {w.area || "?"}: ready at {fmt(new Date(w.ready_at))}, {w.driver ? `${w.driver} is on it` : w.has_uber ? "Uber logged" : "no driver: send a driver or book an Uber"}
+                </div>
+              ))}
+            </div>
+          )}
           {data.bookings.map((b) => (
             <article key={b.id} style={{ background: "var(--card)", border: "1px solid var(--line)", borderRadius: 14, padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
               <div style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: 8 }}>

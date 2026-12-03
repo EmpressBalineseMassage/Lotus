@@ -35,6 +35,7 @@ export async function POST(req) {
     headers: { "api-key": key, "content-type": "application/json", accept: "application/json" },
     body: JSON.stringify({
       sender: { email: from, name: trading },
+      replyTo: { email: settings?.email || "manager@empress-balinese-massage.com", name: trading },
       to: [{ email, name: name || undefined }],
       subject: `${sale.kind === "credit_note" ? "Tax credit note" : "Tax invoice"} ${sale.number} from ${trading}`,
       htmlContent: invoiceHtml({ sale, client: { name }, settings: settings || {}, original }),

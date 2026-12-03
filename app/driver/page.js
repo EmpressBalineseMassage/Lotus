@@ -12,9 +12,19 @@ function Rides({ date, staffId, t }) {
 
   const load = useCallback(() => {
     setError(null);
-    return loadDriverDay(date, staffId).then(setRides).catch((e) => setError(e.message));
+    return loadDriverDay(date, staffId).then((rows) => {
+      // buzz when a therapist has just said she is ready
+      setRides((prev) => {
+        const before = new Set((prev || []).filter((x) => x.ready_at).map((x) => x.ride_id + x.ready_at));
+        if (prev && rows.some((x) => x.ready_at && !x.done_at && !before.has(x.ride_id + x.ready_at))) {
+          try { navigator.vibrate?.([300, 150, 300]); } catch { /* not supported */ }
+          try { const a = new AudioContext(); const o = a.createOscillator(); o.connect(a.destination); o.frequency.value = 880; o.start(); o.stop(a.currentTime + 0.4); } catch { /* no sound */ }
+        }
+        return rows;
+      });
+    }).catch((e) => setError(e.message));
   }, [date, staffId]);
-  useEffect(() => { setRides(null); load(); }, [load]);
+  useEffect(() => { setRides(null); load(); const t = setInterval(load, 30000); return () => clearInterval(t); }, [load]);
 
   async function done(r) {
     if (arming !== r.ride_id) { setArming(r.ride_id); return; }
@@ -43,6 +53,11 @@ function Rides({ date, staffId, t }) {
         <div style={{ fontSize: 13, color: "var(--ink-2)" }}>
           {t.booking} <span dir="ltr">{timeOf(r.starts_at)}</span> {t.to} <span dir="ltr">{timeOf(r.ends_at)}</span>{r.vehicle ? ` · ${t.car}: ${r.vehicle}` : ""}
         </div>
+        {!drop && r.ready_at && !isDone && (
+          <div style={{ fontSize: 17, fontWeight: 700, padding: "10px 12px", borderRadius: 10, background: "#e8f3ec", color: "#1f5b36" }}>
+            {t.readyAt} <span dir="ltr">{timeOf(r.ready_at)}</span>
+          </div>
+        )}
         {r.access_notes && <div style={{ fontSize: 14, padding: "8px 10px", borderRadius: 10, background: "#fff3de", color: "#6e4300" }} dir="auto"><b>{t.access}:</b> {r.access_notes}</div>}
         {r.note && <div style={{ fontSize: 14 }} dir="auto">{r.note}</div>}
         <div style={{ display: "flex", gap: 8 }}>
