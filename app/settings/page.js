@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { loadTeam, saveStaff, savePay, saveVehicle, loadAllServices, saveService, loadBusiness, saveBusiness, loadHolidays, addHoliday, removeHoliday, ROLES, WEEKDAYS } from "../../lib/settings";
 import { isDemo } from "../../lib/supabase";
+import { loadAreas, saveArea, saveRushHours } from "../../lib/areas";
 import { TZ } from "../../lib/time";
 import Nav from "../nav";
 import { AuthGate, useStaff, loginRequired } from "../auth";
@@ -234,6 +235,63 @@ function Business({ isOwner }) {
   );
 }
 
+function Areas({ isOwner }) {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState(null);
+  const [filter, setFilter] = useState("");
+  const [rush, setRush] = useState("");
+  const load = useCallback(() => loadAreas(true).then((d) => { setData(d); setRush((d.rules.rush_hours || []).join(", ")); }).catch((e) => setError(e.message)), []);
+  useEffect(() => { load(); }, [load]);
+  const save = async (a, patch) => { setError(null); try { await saveArea({ ...a, ...patch }); load(); } catch (e) { setError(e.message); } };
+  if (!data) return <Msg error={error} />;
+  const rows = data.areas.filter((a) => !filter || a.name.toLowerCase().includes(filter.toLowerCase()));
+  const open = data.areas.filter((a) => !a.approved).length;
+  return (
+    <section style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <Msg error={error} />
+      <div style={box}>
+        <p style={{ margin: 0, fontSize: 13, color: "var(--ink-2)" }}>
+          The booking screen warns when a booking under 2 hours away is not within 20 minutes of JVC, and when a team would arrive in a rush-hour area during rush hour.
+          This list is a first draft: {open ? `${open} areas still need your check.` : "all areas are checked."}
+        </p>
+        <form style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 13 }}
+          onSubmit={async (e) => { e.preventDefault(); try { await saveRushHours(rush.split(",").map((x) => x.trim()).filter((x) => /^\d\d:\d\d-\d\d:\d\d$/.test(x))); load(); } catch (err) { setError(err.message); } }}>
+          Rush hours <input value={rush} onChange={(e) => setRush(e.target.value)} style={{ ...field, width: 220 }} disabled={!isOwner} aria-label="Rush hours" />
+          {isOwner && <button className="pill">Save</button>}
+          <span style={{ color: "var(--muted)" }}>e.g. 07:00-10:00, 16:00-20:00</span>
+        </form>
+      </div>
+      <div style={box}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <input placeholder="Find an area" value={filter} onChange={(e) => setFilter(e.target.value)} style={field} aria-label="Find an area" />
+          {isOwner && (
+            <form style={{ display: "flex", gap: 8 }} onSubmit={(e) => { e.preventDefault(); const n = e.currentTarget.areaname.value.trim(); if (n) { save({ name: n, approved: true }, {}); e.currentTarget.reset(); } }}>
+              <input name="areaname" placeholder="New area" style={field} aria-label="New area" /><button className="pill">Add</button>
+            </form>
+          )}
+        </div>
+        <div style={{ overflowX: "auto" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14, minWidth: 560 }}>
+            <thead><tr style={{ fontSize: 12, color: "var(--muted)", textAlign: "left" }}>
+              <th style={{ padding: 6 }}>Area</th><th>Within 20 min of JVC</th><th>Avoid in rush hour</th><th>Outside Dubai</th><th>Checked</th>
+            </tr></thead>
+            <tbody>
+              {rows.map((a) => (
+                <tr key={a.id} style={{ borderTop: "1px solid #f1ebe8", background: a.approved ? "transparent" : "#fffaf0" }}>
+                  <td style={{ padding: 6 }}>{a.name}</td>
+                  {["near_jvc", "rush_hour_avoid", "outside_dubai", "approved"].map((k) => (
+                    <td key={k}><input type="checkbox" checked={!!a[k]} disabled={!isOwner} onChange={(e) => save(a, { [k]: e.target.checked })} aria-label={`${a.name}: ${k}`} /></td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function Settings() {
   const { staff } = useStaff();
   const isOwner = !loginRequired || staff?.role === "owner";
@@ -249,7 +307,7 @@ function Settings() {
       <main style={{ maxWidth: 1000, margin: "0 auto", padding: 16, display: "flex", flexDirection: "column", gap: 14 }}>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <h1 style={{ margin: "0 12px 0 0", fontSize: 24 }}>Settings</h1>
-          {[["team", "Team"], ["cars", "Cars"], ["prices", "Prices"], ["business", "Business and holidays"]].map(([k, l]) => (
+          {[["team", "Team"], ["cars", "Cars"], ["prices", "Prices"], ["areas", "Areas and rush hour"], ["business", "Business and holidays"]].map(([k, l]) => (
             <button key={k} className={`pill${tab === k ? " pill-dark" : ""}`} onClick={() => setTab(k)}>{l}</button>
           ))}
         </div>
@@ -257,6 +315,7 @@ function Settings() {
         {tab === "team" && <Team isOwner={isOwner} />}
         {tab === "cars" && <Cars isOwner={isOwner} />}
         {tab === "prices" && <Prices isOwner={isOwner} />}
+        {tab === "areas" && <Areas isOwner={isOwner} />}
         {tab === "business" && <Business isOwner={isOwner} />}
       </main>
     </div>

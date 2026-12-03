@@ -9,6 +9,7 @@ import Nav from "../nav";
 import { AuthGate } from "../auth";
 import { SellPackage, OwnedPackage } from "../packages/ui";
 import { loadClientPackages } from "../../lib/packages";
+import { loadAreas } from "../../lib/areas";
 
 const field = { height: 38, border: "1px solid var(--line-2)", borderRadius: 10, padding: "0 10px", font: "inherit", fontSize: 14, background: "var(--card)", width: "100%" };
 const box = { background: "var(--card)", border: "1px solid var(--line)", borderRadius: 14, padding: 14, display: "flex", flexDirection: "column", gap: 10 };
@@ -118,6 +119,8 @@ const EMPTY_ADDRESS = { label: "Home", area: "", address_text: "", maps_url: "",
 
 function Addresses({ c, onSaved, setError }) {
   const [edit, setEdit] = useState(null); // address being edited or added
+  const [areas, setAreas] = useState([]);
+  useEffect(() => { loadAreas().then((d) => setAreas(d.areas)).catch(() => {}); }, []);
   const run = async (fn) => { try { await fn(); setEdit(null); onSaved(); } catch (e) { setError(e.message); } };
   return (
     <section style={box}>
@@ -145,7 +148,8 @@ function Addresses({ c, onSaved, setError }) {
       {edit && (
         <form onSubmit={(e) => { e.preventDefault(); run(() => saveAddress(c.id, edit)); }} style={{ display: "flex", flexWrap: "wrap", gap: 10, padding: 10, border: "1px dashed var(--line-2)", borderRadius: 10 }}>
           <Field label="Name"><input value={edit.label || ""} onChange={(e) => setEdit({ ...edit, label: e.target.value })} style={field} /></Field>
-          <Field label="Area"><input value={edit.area || ""} onChange={(e) => setEdit({ ...edit, area: e.target.value })} style={field} placeholder="e.g. JVC" /></Field>
+          <Field label="Area"><input list="client-areas" value={edit.area || ""} onChange={(e) => { const a = areas.find((x) => x.name === e.target.value); setEdit({ ...edit, area: e.target.value, ...(a ? { outside_dubai: a.outside_dubai } : {}) }); }} style={field} placeholder="e.g. JVC" />
+            <datalist id="client-areas">{areas.map((a) => <option key={a.id} value={a.name} />)}</datalist></Field>
           <Field label="Address" wide><input value={edit.address_text || ""} onChange={(e) => setEdit({ ...edit, address_text: e.target.value })} style={field} placeholder="Building or villa, unit, street" /></Field>
           <Field label="Google Maps pin (link)" wide><input value={edit.maps_url || ""} onChange={(e) => setEdit({ ...edit, maps_url: e.target.value })} style={field} placeholder="Paste the pin the client sent" /></Field>
           <Field label="Access notes for driver and therapist" wide><input value={edit.access_notes || ""} onChange={(e) => setEdit({ ...edit, access_notes: e.target.value })} style={field} placeholder="e.g. Palm security needs Emirates ID" /></Field>
