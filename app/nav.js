@@ -11,6 +11,7 @@ const LINKS = [
   { href: "/rides", label: "Drivers" },
   { href: "/me", label: "Therapist app" },
   { href: "/driver", label: "Driver app" },
+  { href: "/reports", label: "Reports" },
   { href: "/requests", label: "Requests" },
   { href: "/settings", label: "Settings" },
 ];
