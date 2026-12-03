@@ -6,6 +6,7 @@ import { UserMenu } from "./auth";
 
 const LINKS = [
   { href: "/calendar", label: "Calendar" },
+  { href: "/rides", label: "Drivers" },
   { href: "/me", label: "Therapist app" },
   { href: "/driver", label: "Driver app" },
   { href: "/requests", label: "Requests" },
