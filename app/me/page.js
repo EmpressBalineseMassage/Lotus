@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { loadTherapistDay, markFinished, mapsLinks, therapistReady } from "../../lib/team";
+import { loadTherapistDay, markFinished, mapsLinks, therapistReady, therapistExtended } from "../../lib/team";
 import { AuthGate, OFFICE } from "../auth";
 import { PhoneShell, timeOf, card, bigButton } from "../team-ui";
 
@@ -80,16 +80,21 @@ function Bookings({ date, staffId, t }) {
         {["confirmed", "arrived", "finished"].includes(r.status) && (
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
             <div style={{ display: "flex", gap: 8 }}>
-              {[[15, "Pick me up in 15 min"], [0, "Ready now"]].map(([m, label]) => (
+              {[30, 60].map((m) => (
                 <button key={m} onClick={async () => {
                   try {
-                    const driver = await therapistReady(r.item_id, m);
-                    const at = timeOf(new Date(Date.now() + m * 60000).toISOString());
-                    setAsked({ ...asked, [r.item_id]: driver ? `${driver} knows to pick you up at ${at}.` : `The office knows you are ready at ${at} and will send a driver or an Uber.` });
+                    const driver = await therapistExtended(r.item_id, m);
+                    setAsked({ ...asked, [r.item_id]: `Extension of ${m} min sent to the office.${driver ? ` ${driver} will come later.` : ""} Tap "Pick me up" when you are finished.` });
                   } catch { setError(t.couldNot); }
-                }} style={{ ...bigButton, height: 46, fontSize: 15, flex: 1, background: m ? "#e6eef7" : "#24476b", color: m ? "#24476b" : "#fff" }}>{label}</button>
+                }} style={{ ...bigButton, height: 46, fontSize: 15, flex: 1, background: "#e6eef7", color: "#24476b" }}>Client extended {m} min</button>
               ))}
             </div>
+            <button onClick={async () => {
+              try {
+                const driver = await therapistReady(r.item_id, 0);
+                setAsked({ ...asked, [r.item_id]: driver ? `${driver} knows you are ready now.` : "The office knows you are ready now and will send a driver or an Uber." });
+              } catch { setError(t.couldNot); }
+            }} style={{ ...bigButton, height: 50, background: "#24476b", color: "#fff" }}>Pick me up</button>
             {asked[r.item_id] && <div style={{ fontSize: 14, color: "#1f5b36" }}>{asked[r.item_id]}</div>}
           </div>
         )}

@@ -7,6 +7,7 @@ import { dubaiToday, shiftDate, fmt, fmtHour, hoursFrom, TZ, weekStart, monthSta
 import { BookingDialog, BlockDialog } from "./dialogs";
 import BookingActions from "./actions";
 import Nav from "../nav";
+import OfficeAlerts from "../office-alerts";
 import { AuthGate, useStaff, loginRequired } from "../auth";
 
 const H0 = 10;          // first hour shown
@@ -206,6 +207,7 @@ function Calendar() {
               setDialog({ type: "single", tid: t.id, h: 12 });
             }}>+ New booking</button>
         </header>
+        <OfficeAlerts />
 
         {seesRevenue && <RevenueStrip />}
 
