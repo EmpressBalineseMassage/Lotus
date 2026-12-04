@@ -5,6 +5,7 @@ import { allocationHint, createBlock, createBooking, searchClients } from "../..
 import { atHour, fmtHour } from "../../lib/time";
 import { lateStart, EVENING_SURCHARGE_FROM, EVENING_SURCHARGE_AED } from "../../lib/rules";
 import { loadAreas, areaWarnings } from "../../lib/areas";
+import ClientHistory from "../client-history";
 
 const HOURS = Array.from({ length: 27 }, (_, i) => 10 + i * 0.5); // 10:00 to 23:00
 const LABEL_OPTIONS = [["outside_dubai", "Outside Dubai"], ["gift_card", "Paid by gift card"], ["package", "Package"], ["cash", "Cash"], ["vip", "VIP"]];
@@ -135,7 +136,7 @@ export function BookingDialog({ mode, dateStr, start, therapistId, day, services
       {!client ? (
         <>
           <label style={lbl}>Client
-            <input autoFocus placeholder="Search by name" value={q} onChange={(e) => setQ(e.target.value)} style={field} />
+            <input autoFocus placeholder="Type (part of) the name" value={q} onChange={(e) => setQ(e.target.value)} style={field} />
           </label>
           {results.length > 0 && (
             <div style={{ border: "1px solid var(--line)", borderRadius: 10, overflow: "hidden" }}>
@@ -155,10 +156,17 @@ export function BookingDialog({ mode, dateStr, start, therapistId, day, services
           </div>
         </>
       ) : (
-        <div style={{ display: "flex", alignItems: "center", gap: 10, padding: 12, borderRadius: 12, background: "var(--ground)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, padding: 12, borderRadius: 12, background: "var(--soft)" }}>
           <div style={{ flex: 1 }}><b>{client.first_name} {client.last_name}</b><div style={{ fontSize: 13, color: "var(--muted)" }}>{client.phones?.[0]?.number}</div></div>
           <button className="pill" onClick={() => setClient(null)}>Change</button>
         </div>
+      )}
+      {client && (
+        <ClientHistory clientId={client.id} onPick={(v) => {
+          const picks = v.services.filter((x) => x.active && services.some((sv) => sv.id === x.id));
+          if (!picks.length) return;
+          setRows((rs) => rs.map((r, i) => ({ ...r, serviceId: (picks[i] || picks[0]).id })));
+        }} />
       )}
 
       {client && client.addresses?.length > 0 ? (

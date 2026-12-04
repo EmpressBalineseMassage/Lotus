@@ -9,6 +9,7 @@ import { isDemo } from "../../lib/supabase";
 import { TZ } from "../../lib/time";
 import Nav from "../nav";
 import { AuthGate, useStaff, loginRequired } from "../auth";
+import ClientHistory from "../client-history";
 
 const field = { height: 38, border: "1px solid var(--line-2)", borderRadius: 10, padding: "0 10px", font: "inherit", fontSize: 14, background: "var(--card)" };
 const box = { background: "var(--card)", border: "1px solid var(--line)", borderRadius: 14, padding: 14, display: "flex", flexDirection: "column", gap: 10 };
@@ -80,6 +81,7 @@ export function SellPackage({ client: fixedClient, onDone }) {
     <form onSubmit={submit} style={box}>
       <h2 style={{ margin: 0, fontSize: 15 }}>Sell a package or membership</h2>
       {!fixedClient && <ClientPicker value={client} onChange={setClient} />}
+      {client && <ClientHistory clientId={client.id} showPackages />}
       <select value={tid} onChange={(e) => setTid(e.target.value)} style={field} aria-label="Package" required>
         <option value="">Choose a package</option>
         {templates.map((x) => <option key={x.id} value={x.id}>{x.name} · {aed(x.price_aed)}{x.period === "monthly" ? " per month" : ""}</option>)}
@@ -252,6 +254,7 @@ function GiftCards() {
   const load = useCallback(() => loadGiftCards(q, filter).then(setRows).catch((e) => setError(e.message)), [q, filter]);
   useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [load]);
   const open = rows.filter((g) => g.status === "active").reduce((s, g) => s + Number(g.balance_aed), 0);
+  useEffect(() => { if (new URLSearchParams(window.location.search).get("sell")) setSelling(true); }, []);
 
   async function sell(e) {
     e.preventDefault(); setError(null);

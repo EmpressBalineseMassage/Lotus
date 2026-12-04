@@ -96,7 +96,7 @@ export default function BookOnline() {
   const pretty = (d) => new Date(`${d}T12:00:00+04:00`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: TZ });
 
   return (
-    <div style={{ minHeight: "100vh", background: "var(--ground)" }}>
+    <div style={{ minHeight: "100vh", background: "var(--soft)" }}>
       <header style={{ textAlign: "center", padding: "28px 16px 8px" }}>
         <div className="wordmark" style={{ fontSize: 30 }}>Empress</div>
         <div style={{ fontSize: 13, letterSpacing: 2, textTransform: "uppercase", color: "var(--ink-2)" }}>Balinese massage at home in Dubai</div>
@@ -190,7 +190,7 @@ export default function BookOnline() {
                   <input type="checkbox" checked={f.consent} onChange={(e) => setF({ ...f, consent: e.target.checked })} style={{ marginTop: 3 }} />
                   I am happy to receive offers and the newsletter by WhatsApp, SMS and email. I can stop this at any time.
                 </label>
-                <div style={{ padding: 12, borderRadius: 12, background: "var(--ground)", fontSize: 15 }}>
+                <div style={{ padding: 12, borderRadius: 12, background: "var(--soft)", fontSize: 15 }}>
                   <div><b>{pretty(date)}</b> at <b>{time}</b>, {area}</div>
                   <div>{items.map((s) => `${s.name} ${s.duration_min} min`).join(" + ")}</div>
                   <div style={{ fontWeight: 700, marginTop: 4 }}>{aed(price)} incl. VAT</div>

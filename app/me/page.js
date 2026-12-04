@@ -29,7 +29,22 @@ function Bookings({ date, staffId, t }) {
   if (!rows) return <p style={{ color: "var(--muted)" }}>{t.loading}</p>;
   if (!rows.length) return <p style={{ color: "var(--muted)", textAlign: "center", padding: 24 }}>{t.noBookings}</p>;
 
-  return rows.map((r) => {
+  // What to prepare: every treatment of the day, couples and extras, in one list.
+  const live = rows.filter((r) => !["cancelled", "no_show", "forfeited"].includes(r.status));
+  const counts = {};
+  for (const r of live) counts[r.service] = (counts[r.service] || 0) + 1;
+  const couples = live.filter((r) => r.partner_names).length;
+  const prepare = (
+    <section key="prepare" style={{ ...card, background: "#f6f3fb", borderColor: "#e3dbf3" }}>
+      <b style={{ fontSize: 16 }}>Prepare for this day</b>
+      <div style={{ fontSize: 14 }}>{live.length} {live.length === 1 ? "treatment" : "treatments"}{couples ? `, ${couples} with a partner (couple)` : ""}</div>
+      <ul style={{ margin: 0, paddingInlineStart: 18, fontSize: 14 }}>
+        {Object.entries(counts).map(([name, n]) => <li key={name}>{n}x {name}</li>)}
+      </ul>
+    </section>
+  );
+
+  return [prepare, ...rows.map((r) => {
     const links = mapsLinks(r);
     const done = ["finished", "checked_out"].includes(r.status);
     const canFinish = ["confirmed", "arrived", "booked_unpaid"].includes(r.status);
@@ -60,7 +75,7 @@ function Bookings({ date, staffId, t }) {
           </div>
         )}
         {(r.team_notes || r.booking_notes) && (
-          <div style={{ fontSize: 14, padding: "8px 10px", borderRadius: 10, background: "var(--ground)" }}>
+          <div style={{ fontSize: 14, padding: "8px 10px", borderRadius: 10, background: "var(--soft)" }}>
             <b>{t.notes}:</b> {[r.team_notes, r.booking_notes].filter(Boolean).join(" · ")}
           </div>
         )}
@@ -105,7 +120,7 @@ function Bookings({ date, staffId, t }) {
         )}
       </article>
     );
-  });
+  })];
 }
 
 export default function TherapistPage() {

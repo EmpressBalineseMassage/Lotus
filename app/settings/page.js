@@ -58,7 +58,7 @@ function MemberForm({ m, pay, seesPay, isOwner, vehicles, onSaved, onCancel }) {
         </div>
       )}
       {seesPay && canPay && f.id && (
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", padding: 10, borderRadius: 10, background: "var(--ground)", fontSize: 13 }}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", padding: 10, borderRadius: 10, background: "var(--soft)", fontSize: 13 }}>
           <b>Pay</b> <span style={{ color: "var(--muted)" }}>(only owners see this)</span>
           {f.role === "therapist" && <label style={{ display: "flex", gap: 6, alignItems: "center" }}>Commission <input inputMode="decimal" value={p.commission_pct} onChange={(e) => setP({ ...p, commission_pct: e.target.value })} style={{ ...field, width: 70 }} disabled={!isOwner} aria-label="Commission percent" />%</label>}
           <label style={{ display: "flex", gap: 6, alignItems: "center" }}>Salary AED <input inputMode="decimal" value={p.monthly_salary_aed} onChange={(e) => setP({ ...p, monthly_salary_aed: e.target.value })} style={{ ...field, width: 100 }} disabled={!isOwner} aria-label="Monthly salary" />/month</label>

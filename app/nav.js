@@ -43,11 +43,11 @@ export const SECTIONS = [
   { key: "catalog", label: "Catalog", href: "/catalog", match: ["/catalog", "/packages"], sub: [
     ["Catalog", [["/catalog", "Service menu"], ["/packages", "Packages"]]],
   ] },
-  { key: "team", label: "Team", href: "/rides", match: ["/rides", "/journey", "/me", "/driver"], sub: [
-    ["Team", [["/rides", "Drivers and rides"], ["/journey", "Journey"]]],
+  { key: "team", label: "Team", href: "/rides", match: ["/rides", "/journey", "/waiting", "/me", "/driver"], sub: [
+    ["Team", [["/rides", "Drivers and rides"], ["/journey", "Journey"], ["/waiting", "Waiting times"]]],
     ["Phone screens", [["/me", "Therapist app"], ["/driver", "Driver app"]]],
   ] },
-  { key: "online", label: "Online requests", href: "/requests", match: ["/requests"] },
+  { key: "online", label: "Feedback and requests", href: "/requests", match: ["/requests"] },
   { key: "reports", label: "Reports", href: "/reports", match: ["/reports"] },
   { key: "settings", label: "Settings", href: "/settings", match: ["/settings"] },
 ];
@@ -117,6 +117,7 @@ export default function Nav() {
           <Icon d={I.search} size={16} />
           <input ref={searchRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search clients" aria-label="Search clients" />
         </form>
+        <Link href="/requests" className="pill" style={{ display: "flex", alignItems: "center", textDecoration: "none", height: 36 }} title="Tell Amna what to change">Feedback</Link>
         <button className="top-icon" aria-label="Performance insights" title="Performance insights"
           onClick={() => (path?.startsWith("/calendar") ? window.dispatchEvent(new Event("lotus:insights")) : router.push("/calendar?insights=1"))}>
           <Icon d={I.insights} />

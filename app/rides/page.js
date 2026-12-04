@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { loadRidesDay, saveRide, addUber, removeUber, uberLink, startPointFor } from "../../lib/rides";
-import { pickupsWaiting } from "../../lib/team";
+import { pickupsWaiting, pickupAdvice } from "../../lib/team";
 import OfficeAlerts from "../office-alerts";
 import { isDemo } from "../../lib/supabase";
 import { dubaiToday, shiftDate, fmt, TZ, atHour } from "../../lib/time";
@@ -72,7 +72,7 @@ function UberRow({ b, onAdd, onRemove, bookings, base }) {
     <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
       <span style={{ width: 62, fontSize: 12, fontWeight: 700, color: "var(--ink-2)" }}>Uber</span>
       {b.ubers.map((u) => (
-        <span key={u.id} style={{ fontSize: 12, padding: "3px 8px", borderRadius: 10, background: "var(--ground)", display: "flex", gap: 6, alignItems: "center" }}>
+        <span key={u.id} style={{ fontSize: 12, padding: "3px 8px", borderRadius: 10, background: "var(--soft)", display: "flex", gap: 6, alignItems: "center" }}>
           {b.therapists.find((t) => t.id === u.therapistId)?.name || "Therapist"}: AED {u.cost}{u.note ? ` (${u.note})` : ""}
           <button aria-label="Remove Uber" onClick={() => onRemove(u.id)} style={{ border: 0, background: "transparent", cursor: "pointer", fontSize: 14 }}>&times;</button>
         </span>
@@ -196,11 +196,15 @@ function Rides() {
           {waiting.length > 0 && (
             <div role="status" style={{ display: "flex", flexDirection: "column", gap: 6, padding: 12, borderRadius: 12, background: "#fff3de", border: "1px solid #e5be78" }}>
               <b style={{ fontSize: 14 }}>Therapists asking to be picked up</b>
-              {waiting.map((w) => (
-                <div key={w.ride_id} style={{ fontSize: 14, color: !w.driver && !w.has_uber ? "#8a1f1f" : "var(--ink)", fontWeight: !w.driver && !w.has_uber ? 700 : 400 }}>
-                  {w.therapists} in {w.area || "?"}: ready at {fmt(new Date(w.ready_at))}, {w.driver ? `${w.driver} is on it` : w.has_uber ? "Uber logged" : "no driver: send a driver or book an Uber"}
-                </div>
-              ))}
+              {waiting.map((w) => {
+                const adv = pickupAdvice(w);
+                return (
+                  <div key={w.ride_id} style={{ fontSize: 14, color: adv.level === "uber" ? "#8a1f1f" : "var(--ink)", fontWeight: adv.level === "uber" ? 700 : 400 }}>
+                    {w.therapists} in {w.area || "?"}: ready at {fmt(new Date(w.ready_at))}{w.driver_eta_at ? `, driver there at ${fmt(new Date(w.driver_eta_at))}` : ""}. {adv.text}.
+                  </div>
+                );
+              })}
+              <div style={{ fontSize: 12, color: "var(--muted)" }}>LOTUS only advises. An assistant checks and books the Uber with the buttons on the booking below.</div>
             </div>
           )}
           {data.bookings.map((b) => (

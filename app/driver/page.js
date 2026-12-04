@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { loadDriverDay, markRideDone, mapsLinks } from "../../lib/team";
+import { loadDriverDay, markRideDone, mapsLinks, driverEta } from "../../lib/team";
 import { AuthGate, OFFICE } from "../auth";
 import { PhoneShell, timeOf, card, bigButton } from "../team-ui";
 
@@ -57,6 +57,21 @@ function Rides({ date, staffId, t }) {
           <div style={{ fontSize: 17, fontWeight: 700, padding: "10px 12px", borderRadius: 10, background: "#e8f3ec", color: "#1f5b36" }}>
             {t.readyAt} <span dir="ltr">{timeOf(r.ready_at)}</span>
           </div>
+        )}
+        {!drop && r.ready_at && !isDone && (
+          r.driver_eta_at ? (
+            <div style={{ fontSize: 14, color: "#1f5b36" }}>{t.youSaid} <span dir="ltr">{timeOf(r.driver_eta_at)}</span></div>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              <b style={{ fontSize: 15 }}>{t.whenThere}</b>
+              <div style={{ display: "flex", gap: 8 }}>
+                {[10, 20, 30].map((m) => (
+                  <button key={m} onClick={async () => { try { await driverEta(r.ride_id, m); load(); } catch { setError(t.couldNot); } }}
+                    style={{ ...bigButton, height: 48, flex: 1, background: "#24476b", color: "#fff" }}><span dir="ltr">{m}</span> {t.min}</button>
+                ))}
+              </div>
+            </div>
+          )
         )}
         {r.access_notes && <div style={{ fontSize: 14, padding: "8px 10px", borderRadius: 10, background: "#fff3de", color: "#6e4300" }} dir="auto"><b>{t.access}:</b> {r.access_notes}</div>}
         {r.note && <div style={{ fontSize: 14 }} dir="auto">{r.note}</div>}

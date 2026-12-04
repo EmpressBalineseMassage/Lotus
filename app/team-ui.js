@@ -16,13 +16,14 @@ export const T = {
     pregnancy: "Pregnancy week", upperBody: "upper body only", noUpsell: "Do not upsell", notes: "Notes", with: "With",
     droppedBy: "Drop-off", pickedBy: "Pick-up", by: "by", notPlanned: "not planned yet", guest: "Guest", confirmDone: "Tap again to confirm",
     couldNot: "Could not save. Check your connection and try again.", readyAt: "Therapist is ready at",
+    whenThere: "When can you be there?", min: "min", youSaid: "You will be there at",
   },
   ar: {
     today: "اليوم", tomorrow: "غدًا", yesterday: "أمس", viewAs: "عرض كـ", loading: "جارٍ التحميل...", logout: "تسجيل الخروج",
     dropoff: "توصيل", pickup: "استلام", droppedOff: "تم التوصيل", pickedUp: "تم الاستلام", done: "تم",
     noRides: "لا توجد مشاوير في هذا اليوم.", booking: "الحجز", to: "إلى", therapists: "المعالِجات", car: "السيارة",
     access: "الدخول", outside: "خارج دبي", maps: "خرائط جوجل", waze: "ويز", lang: "English",
-    confirmDone: "اضغط مرة أخرى للتأكيد", readyAt: "المعالِجة جاهزة الساعة", couldNot: "تعذّر الحفظ. تأكد من الاتصال وحاول مرة أخرى.",
+    confirmDone: "اضغط مرة أخرى للتأكيد", readyAt: "المعالِجة جاهزة الساعة", whenThere: "متى تصل؟", min: "دقيقة", youSaid: "ستصل الساعة", couldNot: "تعذّر الحفظ. تأكد من الاتصال وحاول مرة أخرى.",
   },
 };
 
@@ -61,7 +62,7 @@ export function PhoneShell({ role, title, children }) {
   const ready = !office || !!viewAs;
 
   return (
-    <div dir={lang === "ar" ? "rtl" : "ltr"} lang={lang} style={{ minHeight: "100vh", background: "var(--ground)" }}>
+    <div dir={lang === "ar" ? "rtl" : "ltr"} lang={lang} style={{ minHeight: "100vh", background: "var(--soft)" }}>
       <header style={{ position: "sticky", top: 0, zIndex: 5, background: "var(--card)", borderBottom: "1px solid var(--line)", padding: "10px 16px", display: "flex", flexDirection: "column", gap: 8 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <div className="wordmark" style={{ fontSize: 22 }}>LOTUS</div>
