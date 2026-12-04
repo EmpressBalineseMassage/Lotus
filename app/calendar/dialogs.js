@@ -84,7 +84,7 @@ export function BookingDialog({ mode, dateStr, start, therapistId, day, services
 
   useEffect(() => {
     let live = true;
-    const t = setTimeout(() => searchClients(q).then((r) => live && setResults(r)).catch(() => {}), 250);
+    const t = setTimeout(() => searchClients(q).then((r) => live && setResults(r)).catch(() => {}), 120);
     return () => { live = false; clearTimeout(t); };
   }, [q]);
 

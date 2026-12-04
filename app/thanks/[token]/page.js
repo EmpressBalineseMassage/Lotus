@@ -20,6 +20,18 @@ export default function Thanks() {
   const [custom, setCustom] = useState("");
   const [sent, setSent] = useState(false);
   const [ta, setTa] = useState(false);
+  const [forId, setForId] = useState("");
+  const [paying, setPaying] = useState(false);
+  const [paid, setPaid] = useState(null);
+
+  // back from Ziina: confirm the tip so it reaches the therapist straight away
+  useEffect(() => {
+    const p = new URLSearchParams(window.location.search);
+    const id = p.get("tip");
+    if (id) fetch("/api/tip/confirm", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id }) })
+      .then((r) => r.json()).then((d) => setPaid(d.ok ? (d.for || "your therapist") : "pending")).catch(() => setPaid("pending"));
+    if (p.get("tipfail")) setError("The payment did not go through. You can try again below.");
+  }, []);
 
   useEffect(() => {
     if (!supabase) return;
@@ -28,8 +40,21 @@ export default function Thanks() {
     });
   }, [token]);
 
+  async function payTip(amount) {
+    setPaying(true);
+    const r = await fetch("/api/tip/start", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ token, amount, therapist: forId || null }) }).then((x) => x.json()).catch(() => ({}));
+    if (r.url) { window.location.assign(r.url); return true; }
+    setPaying(false);
+    return false; // online payment not available: the team sends a link instead
+  }
+
   async function send(extra = {}) {
     const amount = tip === "other" ? Number(custom) : tip;
+    if (amount > 0 && !extra.tripadvisor) {
+      await supabase.rpc("thanks_submit", { p_token: token, p_rating: rating || null, p_comment: comment || null, p_tip: null, p_tip_for: null, p_tripadvisor: false });
+      if (await payTip(amount)) return true;
+    }
     const { error: e } = await supabase.rpc("thanks_submit", {
       p_token: token, p_rating: rating || null, p_comment: comment || null,
       p_tip: amount > 0 ? amount : null, p_tip_for: (info.therapists || []).join(" and "), p_tripadvisor: !!extra.tripadvisor,
@@ -41,6 +66,7 @@ export default function Thanks() {
   if (error) return <Page><div style={box}><p>{error}</p></div></Page>;
   if (!info) return <Page><p style={{ textAlign: "center", color: "#8a7f82" }}>One moment...</p></Page>;
   const names = (info.therapists || []).join(" and ") || "your therapist";
+  const team = info.team || [];
   const happy = rating >= 4;
 
   return (
@@ -70,11 +96,20 @@ export default function Thanks() {
             {TIPS.map((t) => <button key={t} style={pill(tip === t)} onClick={() => setTip(tip === t ? null : t)}>AED {t}</button>)}
             <button style={pill(tip === "other")} onClick={() => setTip(tip === "other" ? null : "other")}>Other</button>
           </div>
+          {tip && team.length > 1 && (
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", fontSize: 14 }}>
+              For:
+              {team.map((m) => <button key={m.id} style={pill(forId === m.id)} onClick={() => setForId(m.id)}>{m.name}</button>)}
+              <button style={pill(forId === "")} onClick={() => setForId("")}>Both, shared</button>
+            </div>
+          )}
           {tip === "other" && <input inputMode="numeric" placeholder="Amount in AED" value={custom} onChange={(e) => setCustom(e.target.value.replace(/\D/g, ""))}
             style={{ height: 44, borderRadius: 12, border: "1px solid #e2d9d6", padding: "0 12px", fontSize: 16 }} />}
-          {!sent ? (
-            <button onClick={async () => { if (await send()) setSent(true); }} style={{ height: 50, borderRadius: 25, border: 0, background: "#5e3b47", color: "#fff", fontSize: 16, fontWeight: 700 }}>
-              {tip ? "Send my thanks" : "Send my rating"}
+          {paid ? (
+            <p style={{ margin: 0, color: "#1f5b36", fontWeight: 600 }}>{paid === "pending" ? "Thank you! We are confirming your tip." : `Thank you! Your tip went to ${paid}.`}</p>
+          ) : !sent ? (
+            <button disabled={paying} onClick={async () => { if (await send()) setSent(true); }} style={{ height: 50, borderRadius: 25, border: 0, background: "#5e3b47", color: "#fff", fontSize: 16, fontWeight: 700 }}>
+              {paying ? "Opening the secure payment..." : tip ? "Send my thanks" : "Send my rating"}
             </button>
           ) : (
             <p style={{ margin: 0, color: "#1f5b36", fontWeight: 600 }}>

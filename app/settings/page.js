@@ -230,6 +230,11 @@ function Business({ isOwner }) {
           <label key={k} style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, fontWeight: 600, color: "var(--ink-2)" }}>{l}
             <input value={b[k] || ""} onChange={set(k)} style={field} disabled={!isOwner} /></label>
         ))}
+        <h2 style={{ margin: "8px 0 0", fontSize: 15 }}>WhatsApp messages to the team</h2>
+        <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, fontWeight: 600, color: "var(--ink-2)" }}>New, changed and cancelled bookings and tips, to each therapist&apos;s own WhatsApp (needs her phone number in Team)
+          <select value={b.team_notify_mode || "off"} onChange={set("team_notify_mode")} style={field} disabled={!isOwner}>
+            <option value="off">Off (until LOTUS goes live)</option><option value="on">On</option>
+          </select></label>
         <h2 style={{ margin: "8px 0 0", fontSize: 15 }}>WhatsApp reminders (3 hours before, with the client&apos;s address)</h2>
         <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, fontWeight: 600, color: "var(--ink-2)" }}>Reminders
           <select value={b.reminders_mode || "off"} onChange={set("reminders_mode")} style={field} disabled={!isOwner}>

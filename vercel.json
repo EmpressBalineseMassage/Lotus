@@ -7,6 +7,14 @@
     {
       "path": "/api/cron/reminders",
       "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/api/cron/tips",
+      "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/api/cron/team",
+      "schedule": "*/5 * * * *"
     }
   ]
 }

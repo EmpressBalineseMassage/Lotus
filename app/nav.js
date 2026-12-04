@@ -117,7 +117,7 @@ export default function Nav() {
   const searchRef = useRef(null);
   useEffect(() => {
     let live = true;
-    const t = setTimeout(() => searchClients(q).then((r) => live && setHits(r)).catch(() => live && setHits([])), 250);
+    const t = setTimeout(() => searchClients(q).then((r) => live && setHits(r)).catch(() => live && setHits([])), 120);
     return () => { live = false; clearTimeout(t); };
   }, [q]);
 
