@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { loadDay, loadServices, loadTotals, pregnancyWeek } from "../../lib/data";
-import { isDemo } from "../../lib/supabase";
+import { isDemo, supabase } from "../../lib/supabase";
 import { dubaiToday, shiftDate, fmt, fmtHour, hoursFrom, TZ, weekStart, monthStart, addMonths, daysBetween } from "../../lib/time";
 import { BookingDialog, BlockDialog } from "./dialogs";
 import BookingActions from "./actions";
 import Nav from "../nav";
 import OfficeAlerts from "../office-alerts";
+import { bookingJourney, JOURNEY } from "../../lib/team";
 import { AuthGate, useStaff, loginRequired } from "../auth";
 
 const H0 = 10;          // first hour shown
@@ -40,8 +41,40 @@ const LABELS = {
 const BLOCK_KIND = { event: "Event", blocked: "Blocked", leave: "Leave", sick: "Sick" };
 const HATCH = "repeating-linear-gradient(135deg, #ece6e3 0 6px, #f7f3f1 6px 12px)";
 const FADED = ["cancelled", "no_show", "forfeited"];
+
+// Appointment colour by service category, like Fresha. Status shows as the dot and the badge.
+const CAT_COLORS = [
+  [/prenatal|postnatal|pregnan|mum|mom/i, "#d9d0fb", "#7b6ad6"],
+  [/couple/i, "#d6dde8", "#5f7896"],
+  [/balinese/i, "#e4dfda", "#8f7f72"],
+  [/deep|sport/i, "#cfe7dc", "#3f8a68"],
+  [/sound|harmony/i, "#fde2c4", "#c27a26"],
+  [/facial|lash|beauty/i, "#fbd7e3", "#c25780"],
+  [/stone|aroma|oil|madero|cupping/i, "#f6d6cc", "#b8664f"],
+  [/foot|reflex|kids/i, "#dcefd1", "#5e9145"],
+  [/surcharge|fee|extra/i, "#eeeeee", "#9a9a9a"],
+];
+const catColor = (a) => {
+  const text = `${a.category} ${a.service}`;
+  const hit = CAT_COLORS.find(([re]) => re.test(text));
+  return hit ? { bg: hit[1], bar: hit[2] } : { bg: "#e9e4f3", bar: "#8a7bb5" };
+};
+const FILTER_LABELS = [["new", "New clients"], ["vip", "VIP"], ["package", "Package"], ["gift_card", "Gift card"], ["outside_dubai", "Outside Dubai"], ["extended", "Client extended"], ["pickup", "Asked for pick-up"]];
+const matches = (a, f) => {
+  if (f.status.length && !f.status.includes(a.status)) return false;
+  if (f.cats.length && !f.cats.some((c) => (a.category || "Other") === c)) return false;
+  for (const k of f.flags) {
+    if (k === "new" && !a.isNew) return false;
+    if (k === "extended" && !a.extended) return false;
+    if (k === "pickup" && !a.pickupReady) return false;
+    if (!["new", "extended", "pickup"].includes(k) && !a.labels.includes(k)) return false;
+  }
+  return true;
+};
+const NO_FILTER = { status: [], cats: [], flags: [] };
 const ctl = { height: 36, border: "1px solid var(--line-2)", borderRadius: 18, padding: "0 12px", font: "inherit", fontSize: 13, background: "var(--card)" };
 const aed = (n) => `AED ${Math.round(n).toLocaleString("en-US")}`;
+const AVATAR = ["#f3e2d4", "#e2ecf3", "#efe2f3", "#e2f3e8", "#f3eee2", "#f3e2e6", "#e6e2f3", "#e2f1f3"];
 const initials = (name) => name.split(" ").map((p) => p[0]).join("").slice(0, 2);
 const prettyDay = (d, opts = { weekday: "long", day: "numeric", month: "short" }) =>
   new Date(`${d}T12:00:00+04:00`).toLocaleDateString("en-GB", { ...opts, timeZone: TZ });
@@ -74,6 +107,9 @@ function Calendar() {
   const [slot, setSlot] = useState(null);      // { tid, h } under the mouse
   const [menu, setMenu] = useState(null);      // { tid, h, x, y }
   const [dialog, setDialog] = useState(null);  // { type, tid, h }
+  const [drawer, setDrawer] = useState(null);  // "insights" | "filters" | "settings" | "add"
+  const [filters, setFilters] = useState(NO_FILTER);
+  const filtered = filters.status.length + filters.cats.length + filters.flags.length;
   const seesRevenue = useSeesRevenue();
   const PX = ZOOM[zoom] || ZOOM.M;
 
@@ -102,7 +138,19 @@ function Calendar() {
   useEffect(() => { reload(); }, [reload]);
   useEffect(() => { loadServices().then(setServices).catch((e) => setError(e.message)); }, []);
   useEffect(() => {
-    const close = (e) => e.key === "Escape" && setMenu(null);
+    const open = () => setDrawer("insights");
+    window.addEventListener("lotus:insights", open);
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("insights")) setDrawer("insights");
+    const bid = params.get("booking");
+    if (bid && supabase) {
+      supabase.from("booking_items").select("id, starts_at").eq("booking_id", bid).eq("kind", "service").order("starts_at").limit(1).maybeSingle()
+        .then(({ data }) => { if (data) { setModeState("day"); setDate(new Date(data.starts_at).toLocaleDateString("en-CA", { timeZone: TZ })); setSelId(data.id); } });
+    }
+    return () => window.removeEventListener("lotus:insights", open);
+  }, []);
+  useEffect(() => {
+    const close = (e) => { if (e.key !== "Escape") return; setMenu(null); setDrawer(null); setSelId(null); };
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
   }, []);
@@ -161,55 +209,63 @@ function Calendar() {
     </div>
   );
 
+  const cats = [...new Set(allAppts.map((x) => x.category || "Other"))].sort();
+  const shownAppt = (a) => !filtered || matches(a, filters);
+
   return (
-    <div style={{ minHeight: "100vh", display: "flex", flexWrap: "wrap" }}>
-      <main style={{ flex: "999 1 560px", minWidth: 0, display: "flex", flexDirection: "column" }}>
-        <header style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, padding: "12px 20px", background: "var(--card)", borderBottom: "1px solid var(--line)" }}>
-          <div className="wordmark" style={{ fontSize: 24, marginRight: 8 }}>LOTUS</div>
-          <Nav />
+    <div style={{ minHeight: "calc(100vh - var(--top))", display: "flex", flexDirection: "column" }}>
+      <Nav />
+      <main style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
+        <header className="cal-bar">
           <button className="pill" onClick={() => setDate(dubaiToday())}>Today</button>
-          <button className="pill" aria-label="Previous" onClick={() => step(-1)}>&#8249;</button>
-          <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Pick a date" style={ctl} />
-          <button className="pill" aria-label="Next" onClick={() => step(1)}>&#8250;</button>
-          <strong style={{ fontSize: 15 }}>{title}</strong>
-          <div role="group" aria-label="Calendar view" style={{ display: "flex", border: "1px solid var(--line-2)", borderRadius: 18, overflow: "hidden" }}>
-            {MODES.map(([k, label]) => (
-              <button key={k} onClick={() => setMode(k)} aria-pressed={mode === k}
-                style={{ height: 34, padding: "0 12px", border: 0, font: "inherit", fontSize: 13, fontWeight: 600,
-                  background: mode === k ? "var(--ink)" : "var(--card)", color: mode === k ? "#fff" : "var(--ink)" }}>{label}</button>
-            ))}
+          <div className="cal-date">
+            <button aria-label="Previous" onClick={() => step(-1)}>&#8249;</button>
+            <label style={{ position: "relative", cursor: "pointer" }}>
+              <span>{title}</span>
+              <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Pick a date"
+                style={{ position: "absolute", inset: 0, opacity: 0, cursor: "pointer" }} />
+            </label>
+            <button aria-label="Next" onClick={() => step(1)}>&#8250;</button>
           </div>
           {mode !== "month" && (
-            <>
-              <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, color: "var(--ink-2)" }}>
-                Show
-                <select value={view} onChange={(e) => setView(e.target.value)} style={ctl}>
-                  <option value="working">Working ({(mode === "day" ? day.therapists : allTherapists).filter((t) => !t.off).length})</option>
-                  <option value="all">All therapists ({allTherapists.length})</option>
-                  {allTherapists.map((t) => <option key={t.id} value={t.id}>{t.name}{mode === "day" && t.off ? " (day off)" : ""}</option>)}
-                </select>
-              </label>
-              <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, color: "var(--ink-2)" }}>
-                Size
-                <select value={zoom} onChange={(e) => setZoom(e.target.value)} style={ctl}>
-                  <option value="S">Small</option><option value="M">Medium</option><option value="L">Large</option>
-                </select>
-              </label>
-            </>
+            <select value={view} onChange={(e) => setView(e.target.value)} style={ctl} aria-label="Team shown">
+              <option value="working">Scheduled team ({(mode === "day" ? day.therapists : allTherapists).filter((t) => !t.off).length})</option>
+              <option value="all">All team ({allTherapists.length})</option>
+              {allTherapists.map((t) => <option key={t.id} value={t.id}>{t.name}{mode === "day" && t.off ? " (day off)" : ""}</option>)}
+            </select>
           )}
+          <button className={`pill${filtered ? " pill-dark" : ""}`} onClick={() => setDrawer("filters")} aria-label="Filters">
+            Filters{filtered ? ` (${filtered})` : ""}
+          </button>
           <div style={{ flex: 1 }} />
           {isDemo && <span style={{ fontSize: 12, padding: "6px 12px", borderRadius: 14, background: "#fff3de", color: "#6e4300", fontWeight: 600 }}>Sample data</span>}
-          <button className="pill pill-accent" style={{ height: 40 }}
-            onClick={() => {
-              const t = pick(allTherapists)[0] || allTherapists[0];
-              if (!t) return;
-              if (mode !== "day") setMode("day");
-              setDialog({ type: "single", tid: t.id, h: 12 });
-            }}>+ New booking</button>
+          <button className="pill" onClick={() => reload()} aria-label="Refresh" title="Refresh">&#8635;</button>
+          <button className="pill" onClick={() => setDrawer("settings")} aria-label="Calendar settings" title="Calendar settings">&#9881;</button>
+          <select value={mode} onChange={(e) => setMode(e.target.value)} style={ctl} aria-label="Calendar view">
+            {MODES.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+          </select>
+          <span style={{ position: "relative" }}>
+            <button className="pill pill-dark" style={{ height: 38, padding: "0 16px" }} onClick={() => setDrawer(drawer === "add" ? null : "add")} aria-expanded={drawer === "add"}>Add &#9662;</button>
+            {drawer === "add" && (
+              <>
+                <div onClick={() => setDrawer(null)} style={{ position: "fixed", inset: 0, zIndex: 40 }} />
+                <div className="menu-pop" style={{ right: 0, top: 44, zIndex: 41 }}>
+                  {[["single", "Appointment"], ["group", "Group appointment"], ["block", "Blocked time"]].map(([k, label]) => (
+                    <button key={k} className="menu-item" onClick={() => {
+                      const t = pick(allTherapists).find((x) => !x.off) || allTherapists[0];
+                      setDrawer(null);
+                      if (!t) return;
+                      if (mode !== "day") setMode("day");
+                      setDialog({ type: k, tid: t.id, h: 12 });
+                    }}>{label}</button>
+                  ))}
+                  <a className="menu-item" href="/packages?tab=gift" style={{ display: "flex", alignItems: "center", textDecoration: "none" }}>Sale (gift card or package)</a>
+                </div>
+              </>
+            )}
+          </span>
         </header>
         <OfficeAlerts />
-
-        {seesRevenue && <RevenueStrip />}
 
         {error && <div style={{ padding: 16, color: "#a33" }}>Could not load the calendar: {error}</div>}
 
@@ -248,15 +304,15 @@ function Calendar() {
                       return <div key={b.id} title={`${t.name}: ${BLOCK_KIND[b.kind] || "Blocked"}${b.note ? `, ${b.note}` : ""}`}
                         style={{ position: "absolute", left: `${(i / n) * 100}%`, width: `${100 / n}%`, top: (top - H0) * PX, height: (bottom - top) * PX, background: HATCH }} />;
                     }))}
-                    {lanes.map((t, i) => d.appts.filter((a) => a.therapistId === t.id).map((a) => {
-                      const st = STATUS[a.status] || STATUS.confirmed;
+                    {lanes.map((t, i) => d.appts.filter((a) => a.therapistId === t.id && shownAppt(a)).map((a) => {
+                      const cc = catColor(a);
                       const top = (dayHour(a.start) - H0) * PX;
                       const h = Math.max(((a.end - a.start) / 3600000) * PX, 18);
                       return (
                         <button key={a.id} onClick={() => setSelId(a.id)} {...hoverHandlers(a)}
                           aria-label={`${fmt(a.start)} ${a.client} with ${t.name}`}
                           style={{ position: "absolute", left: `calc(${(i / n) * 100}% + 1px)`, width: `calc(${100 / n}% - 2px)`, top, height: h,
-                            padding: "2px 3px", textAlign: "left", background: st.bg, border: `1px solid ${st.bd}`, borderRadius: 5, overflow: "hidden",
+                            padding: "2px 3px", textAlign: "left", background: cc.bg, border: 0, borderLeft: `3px solid ${cc.bar}`, borderRadius: 5, overflow: "hidden",
                             fontSize: 10, lineHeight: 1.25, color: "var(--ink)", opacity: FADED.includes(a.status) ? 0.5 : 1,
                             boxShadow: selId === a.id ? "0 0 0 2px var(--accent)" : "none" }}>
                           <b>{n > 3 ? initials(t.name) : t.name}</b> {fmt(a.start)}
@@ -275,16 +331,15 @@ function Calendar() {
           <div style={{ overflowX: "auto", background: "var(--card)", flex: 1 }}>
             <div style={{ minWidth: 56 + columns.length * 120, display: "grid", gridTemplateColumns: `56px repeat(${columns.length}, minmax(120px, 1fr))`, borderBottom: "1px solid var(--line)", position: "sticky", top: 0, background: "var(--card)", zIndex: 2 }}>
               <div />
-              {columns.map((t) => (
-                <div key={t.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 8px", borderLeft: "1px solid #efe8e5" }}>
-                  <div style={{ width: 32, height: 32, borderRadius: 16, background: "var(--accent-soft)", color: "#5e3b47", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 700 }}>
+              {columns.map((t, i) => (
+                <div key={t.id} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4, padding: "10px 6px 8px", borderLeft: "1px solid #efe8e5" }}>
+                  <div style={{ width: 46, height: 46, borderRadius: 23, background: AVATAR[i % AVATAR.length], color: "#3b2a30", border: "2px solid #fff", boxShadow: `0 0 0 2px ${t.off ? "#ddd" : "#e6c88f"}`,
+                    display: "flex", alignItems: "center", justifyContent: "center", fontSize: 15, fontWeight: 700, opacity: t.off ? 0.5 : 1 }}>
                     {initials(t.name)}
                   </div>
-                  <div>
-                    <div style={{ fontSize: 13, fontWeight: 600 }}>{t.name}</div>
-                    <div style={{ fontSize: 11, color: "var(--muted)" }}>
-                      {t.off ? "Day off" : `${day.appts.filter((a) => a.therapistId === t.id && !FADED.includes(a.status)).length} bookings`}
-                    </div>
+                  <div style={{ fontSize: 13, fontWeight: 600, textAlign: "center" }}>{t.name}</div>
+                  <div style={{ fontSize: 11, color: "var(--muted)" }}>
+                    {t.off ? "Day off" : `${day.appts.filter((a) => a.therapistId === t.id && !FADED.includes(a.status)).length} bookings`}
                   </div>
                 </div>
               ))}
@@ -328,8 +383,9 @@ function Calendar() {
                     );
                   })}
 
-                  {day.appts.filter((a) => a.therapistId === t.id).map((a) => {
+                  {day.appts.filter((a) => a.therapistId === t.id && shownAppt(a)).map((a) => {
                     const st = STATUS[a.status] || STATUS.confirmed;
+                    const cc = catColor(a);
                     const top = (hourOf(a.start) - H0) * PX;
                     const h = Math.max(((a.end - a.start) / 3600000) * PX, 28);
                     const pre = (a.setup / 60) * PX;
@@ -341,15 +397,22 @@ function Calendar() {
                         <div aria-hidden="true" style={{ position: "absolute", left: 4, right: 4, top: top + h, height: post, background: "repeating-linear-gradient(135deg, #f3eeec 0 5px, #faf7f6 5px 10px)", borderRadius: "0 0 6px 6px" }} />
                         <button onClick={() => setSelId(a.id)} {...hoverHandlers(a)}
                           style={{
-                            position: "absolute", left: 4, right: 4, top, height: h, padding: "4px 7px", textAlign: "left",
-                            background: st.bg, border: `1px solid ${st.bd}`, borderRadius: 8, overflow: "hidden", color: "var(--ink)",
-                            boxShadow: selId === a.id ? "0 0 0 2px var(--accent)" : "none", opacity: faded ? 0.55 : 1,
-                            display: "flex", flexDirection: "column", gap: 1, zIndex: 1,
+                            position: "absolute", left: 3, right: 3, top, height: h, padding: "3px 6px 3px 8px", textAlign: "left",
+                            background: faded ? "#f4f2f2" : cc.bg, border: 0, borderLeft: `4px solid ${faded ? "#c9c3c3" : cc.bar}`, borderRadius: 6, overflow: "hidden", color: "var(--ink)",
+                            boxShadow: selId === a.id ? "0 0 0 2px var(--ink)" : "0 1px 0 rgba(0,0,0,0.04)", opacity: faded ? 0.6 : 1,
+                            display: "flex", flexDirection: "column", gap: 1, zIndex: 1, textDecoration: faded ? "line-through" : "none",
                           }}>
-                          <span style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11, fontWeight: 700 }}>
-                            <span style={{ width: 7, height: 7, borderRadius: 4, background: st.dot, flex: "0 0 7px" }} />
-                            {fmt(a.start)} {a.client}
+                          <span style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 11, color: "#3b3035" }}>
+                            {fmt(a.start)} - {fmt(a.end)}
+                            <span style={{ marginLeft: "auto", display: "flex", gap: 3, alignItems: "center" }}>
+                              {a.isNew && <span title="New client" style={{ fontSize: 9, fontWeight: 800, padding: "0 4px", borderRadius: 4, background: "#2e7d4f", color: "#fff" }}>NEW</span>}
+                              {a.extended > 0 && <span title={`Client extended ${a.extended} min`} style={{ fontSize: 9, fontWeight: 800, padding: "0 4px", borderRadius: 4, background: a.extensionOpen ? "#b26b00" : "#7a7173", color: "#fff" }}>+{a.extended}</span>}
+                              {a.pickupReady && <span title="Asked for pick-up" style={{ fontSize: 9, fontWeight: 800, padding: "0 4px", borderRadius: 4, background: "#24476b", color: "#fff" }}>PICK UP</span>}
+                              <span title={st.label} style={{ width: 8, height: 8, borderRadius: 4, background: st.dot }} />
+                            </span>
                           </span>
+                          <span style={{ fontSize: 12, fontWeight: 700 }}>{a.client}</span>
+                          <span style={{ fontSize: 11, color: "#3b3035" }}>{a.service}</span>
                           {a.labels.length > 0 && (
                             <span style={{ display: "flex", gap: 3, flexWrap: "wrap" }}>
                               {a.labels.map((l) => LABELS[l] && (
@@ -357,8 +420,7 @@ function Calendar() {
                               ))}
                             </span>
                           )}
-                          <span style={{ fontSize: 11, color: "var(--ink-2)" }}>{a.service}</span>
-                          <span style={{ fontSize: 11, color: "var(--muted)" }}>{a.area}</span>
+                          <span style={{ fontSize: 11, color: "#5b5055" }}>{a.area}</span>
                         </button>
                       </div>
                     );
@@ -367,7 +429,9 @@ function Calendar() {
               ))}
 
               {nowTop !== null && nowTop > 0 && nowTop < (H1 - H0) * PX && (
-                <div aria-hidden="true" style={{ position: "absolute", left: 50, right: 0, top: nowTop, height: 2, background: "var(--accent)", pointerEvents: "none" }} />
+                <div aria-hidden="true" style={{ position: "absolute", left: 0, right: 0, top: nowTop, height: 0, borderTop: "2px solid #e0445e", pointerEvents: "none", zIndex: 3 }}>
+                  <span style={{ position: "absolute", left: 4, top: -11, fontSize: 10, fontWeight: 700, color: "#e0445e", background: "#fff", border: "1.5px solid #e0445e", borderRadius: 10, padding: "1px 6px" }}>{fmt(new Date())}</span>
+                </div>
               )}
             </div>
           </div>
@@ -419,11 +483,91 @@ function Calendar() {
 
       {hover && <HoverCard h={hover} therapist={therapistName(hover.appt.therapistId)} showDate={mode !== "day"} />}
 
-      <aside aria-label="Booking details" style={{ flex: "0 0 320px", background: "var(--card)", borderLeft: "1px solid var(--line)", padding: 20, display: "flex", flexDirection: "column", gap: 14 }}>
-        {!sel && <p style={{ color: "var(--muted)", fontSize: 13 }}>Click a booking to see its details.</p>}
-        {sel && <Details key={sel.id} a={sel} therapist={therapistName(sel.therapistId)} showDate={mode !== "day"} therapists={allTherapists} onChanged={reload} />}
-      </aside>
+      {sel && (
+        <>
+          <div className="drawer-back" onClick={() => setSelId(null)} />
+          <aside className="drawer" aria-label="Appointment">
+            <div className="drawer-head">
+              <strong style={{ flex: 1, fontSize: 16 }}>Appointment</strong>
+              <button className="pill" aria-label="Close" onClick={() => setSelId(null)} style={{ width: 36, padding: 0 }}>&times;</button>
+            </div>
+            <div className="drawer-body">
+              <Details key={sel.id} a={sel} therapist={therapistName(sel.therapistId)} showDate={mode !== "day"} therapists={allTherapists} onChanged={reload} />
+            </div>
+          </aside>
+        </>
+      )}
+
+      {drawer && drawer !== "add" && (
+        <>
+          <div className="drawer-back" onClick={() => setDrawer(null)} />
+          <aside className="drawer" aria-label={DRAWER_TITLE[drawer]}>
+            <div className="drawer-head">
+              <strong style={{ flex: 1, fontSize: 18 }}>{DRAWER_TITLE[drawer]}</strong>
+              <button className="pill" aria-label="Close" onClick={() => setDrawer(null)} style={{ width: 36, padding: 0 }}>&times;</button>
+            </div>
+            <div className="drawer-body">
+              {drawer === "insights" && (seesRevenue ? <RevenueStrip /> : <p style={{ color: "var(--muted)" }}>Totals are visible to owners and the operations executive.</p>)}
+              {drawer === "settings" && (
+                <>
+                  <b>Customise views</b>
+                  {MODES.map(([k, label]) => (
+                    <button key={k} className={`pill${mode === k ? " pill-dark" : ""}`} style={{ height: 44, justifyContent: "flex-start", textAlign: "left" }} onClick={() => { setMode(k); setDrawer(null); }}>{label}</button>
+                  ))}
+                  <b>Size of the calendar</b>
+                  <div style={{ display: "flex", gap: 8 }}>
+                    {[["S", "Small"], ["M", "Medium"], ["L", "Large"]].map(([k, l]) => (
+                      <button key={k} className={`pill${zoom === k ? " pill-dark" : ""}`} onClick={() => setZoom(k)}>{l}</button>
+                    ))}
+                  </div>
+                  <b>Colours</b>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13 }}>
+                    {[["Prenatal and postnatal", 0], ["Couple", 1], ["Balinese", 2], ["Deep tissue", 3], ["Sound healing", 4], ["Facial, lashes", 5], ["Hot stone, aroma, cupping", 6], ["Foot, kids", 7]].map(([l, i]) => (
+                      <span key={l} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <span style={{ width: 22, height: 14, borderRadius: 4, background: CAT_COLORS[i][1], borderLeft: `4px solid ${CAT_COLORS[i][2]}` }} />{l}
+                      </span>
+                    ))}
+                    <span style={{ color: "var(--muted)" }}>The dot on each appointment is its status:</span>
+                    {Object.entries(STATUS).slice(0, 5).map(([k, st]) => (
+                      <span key={k} style={{ display: "flex", alignItems: "center", gap: 8 }}><span style={{ width: 9, height: 9, borderRadius: 5, background: st.dot }} />{st.label}</span>
+                    ))}
+                  </div>
+                </>
+              )}
+              {drawer === "filters" && (
+                <>
+                  <FilterGroup title="Status" options={Object.entries(STATUS).map(([k, v]) => [k, v.label])} value={filters.status} onChange={(v) => setFilters({ ...filters, status: v })} />
+                  <FilterGroup title="Services" options={cats.map((c) => [c, c])} value={filters.cats} onChange={(v) => setFilters({ ...filters, cats: v })} />
+                  <FilterGroup title="Clients and labels" options={FILTER_LABELS} value={filters.flags} onChange={(v) => setFilters({ ...filters, flags: v })} />
+                </>
+              )}
+            </div>
+            {drawer === "filters" && (
+              <div className="drawer-foot">
+                <button className="pill" onClick={() => setFilters(NO_FILTER)}>Clear filters</button>
+                <button className="pill pill-dark" onClick={() => setDrawer(null)}>Apply</button>
+              </div>
+            )}
+          </aside>
+        </>
+      )}
     </div>
+  );
+}
+
+const DRAWER_TITLE = { insights: "Performance insights", filters: "All filters", settings: "Calendar settings" };
+
+function FilterGroup({ title, options, value, onChange }) {
+  return (
+    <fieldset style={{ border: 0, padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 6 }}>
+      <legend style={{ fontWeight: 700, fontSize: 14, marginBottom: 6 }}>{title}</legend>
+      {options.map(([k, label]) => (
+        <label key={k} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14 }}>
+          <input type="checkbox" checked={value.includes(k)} onChange={(e) => onChange(e.target.checked ? [...value, k] : value.filter((x) => x !== k))} />
+          {label}
+        </label>
+      ))}
+    </fieldset>
   );
 }
 
@@ -570,6 +714,7 @@ function Details({ a, therapist, showDate, therapists, onChanged }) {
       </div>
       {a.notes && <div style={{ fontSize: 13 }}><b>Notes</b><div style={{ color: "var(--ink-2)" }}>{a.notes}</div></div>}
       <BookingActions a={a} therapists={therapists} onChanged={onChanged} />
+      <JourneyList bookingId={a.bookingId || a.id} />
       {!FADED.includes(a.status) && (
         <a href={`/checkout?booking=${a.bookingId || a.id}`} className="pill pill-accent"
           style={{ height: 44, display: "flex", alignItems: "center", justifyContent: "center", textDecoration: "none" }}>
@@ -577,6 +722,26 @@ function Details({ a, therapist, showDate, therapists, onChanged }) {
         </a>
       )}
     </>
+  );
+}
+
+// The steps of this booking as the team tapped them: dropped off, extended, finished, pick me up...
+function JourneyList({ bookingId }) {
+  const [steps, setSteps] = useState(null);
+  useEffect(() => { bookingJourney(bookingId).then(setSteps).catch(() => setSteps([])); }, [bookingId]);
+  if (!steps || !steps.length) return null;
+  return (
+    <div style={{ fontSize: 13, display: "flex", flexDirection: "column", gap: 6 }}>
+      <b>Journey</b>
+      <ol style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 4, borderLeft: "2px solid var(--line)", paddingLeft: 10 }}>
+        {steps.map((e, i) => {
+          const [label, color] = JOURNEY[e.kind] || [e.kind, "#6b6265"];
+          return (
+            <li key={i}><span style={{ color: "var(--muted)" }}>{fmt(new Date(e.at))}</span> <b style={{ color }}>{label}</b>{e.detail ? `: ${e.detail}` : ""}{e.by_name ? <span style={{ color: "var(--muted)" }}> ({e.by_name})</span> : null}</li>
+          );
+        })}
+      </ol>
+    </div>
   );
 }
 

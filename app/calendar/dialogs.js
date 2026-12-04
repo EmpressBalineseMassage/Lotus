@@ -11,19 +11,20 @@ const LABEL_OPTIONS = [["outside_dubai", "Outside Dubai"], ["gift_card", "Paid b
 const field = { height: 38, border: "1px solid var(--line-2)", borderRadius: 10, padding: "0 10px", font: "inherit", fontSize: 14, background: "var(--card)", width: "100%" };
 const lbl = { display: "flex", flexDirection: "column", gap: 4, fontSize: 13, fontWeight: 600 };
 
+// New appointment and blocked time open as a panel on the right, over the calendar (like Fresha).
 function Shell({ title, onClose, children, footer }) {
   return (
-    <div role="dialog" aria-modal="true" aria-label={title} onMouseDown={(e) => e.target === e.currentTarget && onClose()}
-      style={{ position: "fixed", inset: 0, background: "rgba(43,32,36,0.35)", zIndex: 60, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "6vh 16px", overflowY: "auto" }}>
-      <div style={{ width: "100%", maxWidth: 560, background: "var(--card)", borderRadius: 16, boxShadow: "0 20px 50px rgba(43,32,36,0.25)" }}>
-        <div style={{ display: "flex", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--line)" }}>
-          <h2 style={{ margin: 0, fontSize: 18, flex: 1 }}>{title}</h2>
+    <>
+      <div className="drawer-back" onMouseDown={onClose} />
+      <div role="dialog" aria-modal="true" aria-label={title} className="drawer drawer-wide">
+        <div className="drawer-head">
+          <h2 style={{ margin: 0, fontSize: 20, flex: 1 }}>{title}</h2>
           <button aria-label="Close" onClick={onClose} className="pill" style={{ width: 36, padding: 0 }}>&times;</button>
         </div>
-        <div style={{ padding: 20, display: "flex", flexDirection: "column", gap: 14 }}>{children}</div>
-        <div style={{ padding: "14px 20px", borderTop: "1px solid var(--line)", display: "flex", gap: 10, justifyContent: "flex-end", alignItems: "center" }}>{footer}</div>
+        <div className="drawer-body">{children}</div>
+        <div className="drawer-foot">{footer}</div>
       </div>
-    </div>
+    </>
   );
 }
 

@@ -172,7 +172,6 @@ function Rides() {
   return (
     <div style={{ minHeight: "100vh" }}>
       <header style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, padding: "12px 20px", background: "var(--card)", borderBottom: "1px solid var(--line)" }}>
-        <div className="wordmark" style={{ fontSize: 24, marginRight: 8 }}>LOTUS</div>
         <Nav />
         <button className="pill" onClick={() => setDate(dubaiToday())}>Today</button>
         <button className="pill" aria-label="Previous day" onClick={() => setDate(shiftDate(date, -1))}>&#8249;</button>
