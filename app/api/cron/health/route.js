@@ -24,12 +24,13 @@ export async function GET(req) {
     check("Kyra (Anthropic key)", async () => {
       if (!process.env.ANTHROPIC_API_KEY) return "key missing";
       const r = await fetch("https://api.anthropic.com/v1/models?limit=1", { headers: { "x-api-key": process.env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" } });
-      return r.ok || `HTTP ${r.status}`;
+      return r.ok || (r.status === 401 ? "the key is not accepted (401): paste it again in Vercel" : `HTTP ${r.status}`);
     }),
     check("Invoice e-mail (Brevo)", async () => {
       if (!process.env.BREVO_API_KEY) return "key missing";
+      // 401 = wrong key. 403 = the key works but may only send e-mails (no account access), which is all LOTUS needs.
       const r = await fetch("https://api.brevo.com/v3/account", { headers: { "api-key": process.env.BREVO_API_KEY, accept: "application/json" } });
-      return r.ok || `HTTP ${r.status}`;
+      return r.ok || r.status === 403 || (r.status === 401 ? "the key is not accepted (401)" : `HTTP ${r.status}`);
     }),
   ]);
   const broken = results.filter((r) => !r.ok);
