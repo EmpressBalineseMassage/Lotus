@@ -38,3 +38,13 @@ Login switched on 3 Dec 2026 for Amna, Mohamed and Kim; the database holds the t
 - Packages, memberships and gift card balances from Fresha at switch-over
 - Phase 2: Kyra on WhatsApp, messages, marketing, reviews
 - Phase 3: products and stock reminders
+
+## Go-live checklist (switch from Fresha to LOTUS)
+
+- Settings, Business: fill in the bank fee % per payment method (Amna asked to be reminded)
+- Settings, Business: reminders mode from Off to On (template lotus_reminder_3h is approved)
+- Settings, Business: team messages from Off to On (template lotus_team_update)
+- Settings, Team: WhatsApp number for every therapist and driver
+- Vercel: ZIINA_API_KEY for online tips
+- Settings, Business: Google and TripAdvisor review links
+- Online booking on
