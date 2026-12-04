@@ -6,6 +6,7 @@ import { atHour, fmtHour } from "../../lib/time";
 import { lateStart, EVENING_SURCHARGE_FROM, EVENING_SURCHARGE_AED } from "../../lib/rules";
 import { loadAreas, areaWarnings } from "../../lib/areas";
 import ClientHistory from "../client-history";
+import { workloadWarnings } from "../../lib/rules";
 
 const HOURS = Array.from({ length: 27 }, (_, i) => 10 + i * 0.5); // 10:00 to 23:00
 const LABEL_OPTIONS = [["outside_dubai", "Outside Dubai"], ["gift_card", "Paid by gift card"], ["package", "Package"], ["cash", "Cash"], ["vip", "VIP"]];
@@ -97,6 +98,11 @@ export function BookingDialog({ mode, dateStr, start, therapistId, day, services
     () => [
       ...rows.flatMap((r) => conflictsFor(day, r.therapistId, startH, startH + durationOf(r), dateStr)),
       ...areaWarnings({ ...areaData, areaName, start: atHour(dateStr, startH), services: rows.map((r) => svc(r.serviceId)) }),
+      ...rows.flatMap((r) => {
+        const t = day.therapists.find((x) => x.id === r.therapistId);
+        const mine = day.appts.filter((a) => a.therapistId === r.therapistId && !["cancelled", "no_show", "forfeited"].includes(a.status));
+        return t ? workloadWarnings(mine, t.name, atHour(dateStr, startH), atHour(dateStr, startH + durationOf(r))) : [];
+      }),
     ],
     [rows, startH, day, dateStr, areaData, areaName] // eslint-disable-line react-hooks/exhaustive-deps
   );

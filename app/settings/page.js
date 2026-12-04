@@ -217,6 +217,15 @@ function Business({ isOwner }) {
           <input type="checkbox" checked={!!b.show_commission_to_therapists} onChange={(e) => setB({ ...b, show_commission_to_therapists: e.target.checked })} disabled={!isOwner} />
           Show therapists their commission per booking in their phone screen (they always see the price)
         </label>
+        <h2 style={{ margin: "8px 0 0", fontSize: 15 }}>WhatsApp reminders (3 hours before, with the client&apos;s address)</h2>
+        <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, fontWeight: 600, color: "var(--ink-2)" }}>Reminders
+          <select value={b.reminders_mode || "off"} onChange={set("reminders_mode")} style={field} disabled={!isOwner}>
+            <option value="off">Off</option><option value="test">Test: send only to the test phone below</option><option value="on">On: send to every client</option>
+          </select></label>
+        <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, fontWeight: 600, color: "var(--ink-2)" }}>Test phone (with +971)
+          <input value={b.reminders_test_phone || ""} onChange={set("reminders_test_phone")} style={field} disabled={!isOwner} placeholder="+9715..." /></label>
+        <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, fontWeight: 600, color: "var(--ink-2)" }}>WhatsApp template name (approved in Respond)
+          <input value={b.reminders_template || ""} onChange={set("reminders_template")} style={field} disabled={!isOwner} /></label>
         {isOwner && <button className="pill pill-accent" style={{ alignSelf: "flex-start" }}>Save</button>}
       </form>
       <div style={box}>

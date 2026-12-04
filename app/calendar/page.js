@@ -5,12 +5,13 @@ import { loadDay, loadServices, loadTotals, pregnancyWeek } from "../../lib/data
 import { isDemo, supabase } from "../../lib/supabase";
 import { dubaiToday, shiftDate, fmt, fmtHour, hoursFrom, TZ, weekStart, monthStart, addMonths, daysBetween } from "../../lib/time";
 import { BookingDialog, BlockDialog } from "./dialogs";
+import { workloadFlags } from "../../lib/rules";
 import BookingActions from "./actions";
 import Nav from "../nav";
 import OfficeAlerts from "../office-alerts";
 import { bookingJourney, JOURNEY } from "../../lib/team";
 import { SellPackage } from "../packages/ui";
-import { AuthGate, useStaff, loginRequired } from "../auth";
+import { AuthGate, useStaff, loginRequired, can } from "../auth";
 
 const H0 = 10;          // first hour shown
 const H1 = 24;          // last hour shown (23:00 starts fit)
@@ -45,11 +46,11 @@ const FADED = ["cancelled", "no_show", "forfeited"];
 
 // Appointment colour (Amna, 4 Dec): booked blue, confirmed purple, part paid orange, cash green, checked out grey.
 const COLORS = {
-  booked: ["#dce9fb", "#3d7fd6", "Booked"],
-  confirmed: ["#e6defc", "#7b5fd6", "Confirmed (also arrived and finished)"],
-  part: ["#fde4c8", "#e08a1e", "Part paid"],
-  cash: ["#d6efdc", "#2e8b4f", "Cash"],
-  done: ["#efefef", "#9a9a9a", "Checked out"],
+  booked: ["#8db8f2", "#1c5fbf", "Booked"],
+  confirmed: ["#ae9cf3", "#5a3cc8", "Confirmed (also arrived and finished)"],
+  part: ["#f7b25e", "#c0670a", "Part paid"],
+  cash: ["#7ad39a", "#1d7a43", "Cash"],
+  done: ["#c2c6cd", "#6b7280", "Checked out"],
 };
 const catColor = (a) => {
   const k = a.status === "checked_out" ? "done" : a.pay === "cash" ? "cash" : a.pay === "part" ? "part" : a.status === "booked_unpaid" ? "booked" : "confirmed";
@@ -67,7 +68,7 @@ const matches = (a, f) => {
   }
   return true;
 };
-const NO_FILTER = { status: [], cats: [], flags: [] };
+const NO_FILTER = { status: [], cats: [], flags: [], showCancelled: false };
 const ctl = { height: 36, border: "1px solid var(--line-2)", borderRadius: 18, padding: "0 12px", font: "inherit", fontSize: 13, background: "var(--card)" };
 const aed = (n) => `AED ${Math.round(n).toLocaleString("en-US")}`;
 const AVATAR = ["#f3e2d4", "#e2ecf3", "#efe2f3", "#e2f3e8", "#f3eee2", "#f3e2e6", "#e6e2f3", "#e2f1f3"];
@@ -86,8 +87,7 @@ function remember(key, value) {
 // Owners and the VA see totals; the ops coordinator, therapists and drivers do not.
 function useSeesRevenue() {
   const { staff } = useStaff();
-  if (!loginRequired) return true;
-  return !!staff && ["owner", "va"].includes(staff.role);
+  return can(staff, "sales.see_totals");
 }
 
 function Calendar() {
@@ -105,7 +105,7 @@ function Calendar() {
   const [dialog, setDialog] = useState(null);  // { type, tid, h }
   const [drawer, setDrawer] = useState(null);  // "insights" | "filters" | "settings" | "add"
   const [filters, setFilters] = useState(NO_FILTER);
-  const filtered = filters.status.length + filters.cats.length + filters.flags.length;
+  const filtered = filters.status.length + filters.cats.length + filters.flags.length + (filters.showCancelled ? 1 : 0);
   const seesRevenue = useSeesRevenue();
   const PX = ZOOM[zoom] || ZOOM.M;
 
@@ -206,7 +206,7 @@ function Calendar() {
   );
 
   const cats = [...new Set(allAppts.map((x) => x.category || "Other"))].sort();
-  const shownAppt = (a) => !filtered || matches(a, filters);
+  const shownAppt = (a) => (filters.showCancelled || !FADED.includes(a.status)) && (!filtered || matches(a, filters));
 
   return (
     <div style={{ minHeight: "calc(100vh - var(--top))", display: "flex", flexDirection: "column" }}>
@@ -380,10 +380,10 @@ function Calendar() {
                     );
                   })}
 
-                  {day.appts.filter((a) => a.therapistId === t.id && shownAppt(a)).map((a, _i, list) => {
-                    const prev = day.appts.filter((x) => x.therapistId === t.id && x.bookingId !== a.bookingId && !FADED.includes(x.status) && x.end <= a.start)
-                      .sort((x, y) => y.end - x.end)[0];
-                    const noTravel = !FADED.includes(a.status) && prev && (a.start - prev.end) / 60000 < (prev.leave || 15) + (a.setup || 15) + 15;
+                  {(() => { const wf = workloadFlags(day.appts.filter((x) => x.therapistId === t.id && !FADED.includes(x.status)));
+                    return day.appts.filter((a) => a.therapistId === t.id && shownAppt(a)).map((a) => {
+                    const fl = !FADED.includes(a.status) ? wf[a.bookingId] : null;
+                    const noTravel = fl && fl.noTravel != null;
                     const st = STATUS[a.status] || STATUS.confirmed;
                     const cc = catColor(a);
                     const top = (hourOf(a.start) - H0) * PX;
@@ -405,7 +405,8 @@ function Calendar() {
                           <span style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 11, color: "#3b3035" }}>
                             {fmt(a.start)} - {fmt(a.end)}
                             <span style={{ marginLeft: "auto", display: "flex", gap: 3, alignItems: "center" }}>
-                              {noTravel && <span title={`Only ${Math.round((a.start - prev.end) / 60000)} min after ${prev.client}: no time to travel`} style={{ fontSize: 9, fontWeight: 800, padding: "0 4px", borderRadius: 4, background: "#c4314b", color: "#fff" }}>NO TRAVEL TIME</span>}
+                              {noTravel && <span title={`Only ${fl.noTravel} min after ${fl.after}: keep 1 hour for travel and a break`} style={{ fontSize: 9, fontWeight: 800, padding: "0 4px", borderRadius: 4, background: "#c4314b", color: "#fff" }}>NO TRAVEL TIME</span>}
+                              {fl?.needBreak && <span title="After 3 massages in a row she needs a 2-hour break" style={{ fontSize: 9, fontWeight: 800, padding: "0 4px", borderRadius: 4, background: "#8a1f1f", color: "#fff" }}>BREAK NEEDED</span>}
                               {a.isNew && <span title="New client" style={{ fontSize: 9, fontWeight: 800, padding: "0 4px", borderRadius: 4, background: "#2e7d4f", color: "#fff" }}>NEW</span>}
                               {a.extended > 0 && <span title={`Client extended ${a.extended} min`} style={{ fontSize: 9, fontWeight: 800, padding: "0 4px", borderRadius: 4, background: a.extensionOpen ? "#b26b00" : "#7a7173", color: "#fff" }}>+{a.extended}</span>}
                               {a.pickupReady && <span title="Asked for pick-up" style={{ fontSize: 9, fontWeight: 800, padding: "0 4px", borderRadius: 4, background: "#24476b", color: "#fff" }}>PICK UP</span>}
@@ -425,7 +426,7 @@ function Calendar() {
                         </button>
                       </div>
                     );
-                  })}
+                  }); })()}
                 </div>
               ))}
 
@@ -538,6 +539,10 @@ function Calendar() {
               )}
               {drawer === "filters" && (
                 <>
+                  <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, fontWeight: 600 }}>
+                    <input type="checkbox" checked={filters.showCancelled} onChange={(e) => setFilters({ ...filters, showCancelled: e.target.checked })} />
+                    Show cancelled and no-show appointments
+                  </label>
                   <FilterGroup title="Status" options={Object.entries(STATUS).map(([k, v]) => [k, v.label])} value={filters.status} onChange={(v) => setFilters({ ...filters, status: v })} />
                   <FilterGroup title="Services" options={cats.map((c) => [c, c])} value={filters.cats} onChange={(v) => setFilters({ ...filters, cats: v })} />
                   <FilterGroup title="Clients and labels" options={FILTER_LABELS} value={filters.flags} onChange={(v) => setFilters({ ...filters, flags: v })} />

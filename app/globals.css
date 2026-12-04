@@ -43,16 +43,16 @@ a { color: var(--accent); }
 .pill-accent { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
 
 /* ---- LOTUS frame (Fresha layout): top bar, icon menu on the left, section menu next to it ---- */
-:root { --top: 56px; --rail: 64px; --sub: 220px; --rail-bg: #ffffff; --rail-on: #f3e7ec; }
+:root { --top: 56px; --rail: 64px; --sub: 220px; --rail-bg: #3a2621; --rail-on: #6f4a3d; }
 body.has-shell { padding-top: var(--top); padding-left: var(--rail); }
 body.has-shell.has-sub { padding-left: calc(var(--rail) + var(--sub)); }
 .shell-top { position: fixed; top: 0; left: 0; right: 0; height: var(--top); z-index: 70; background: var(--card); border-bottom: 1px solid var(--line);
   display: flex; align-items: center; gap: 8px; padding: 0 16px 0 20px; }
-.shell-rail { position: fixed; top: var(--top); left: 0; bottom: 0; width: var(--rail); z-index: 69; background: var(--rail-bg); border-right: 1px solid var(--line);
+.shell-rail { position: fixed; top: var(--top); left: 0; bottom: 0; width: var(--rail); z-index: 69; background: var(--rail-bg);
   display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 0; overflow-y: auto; }
-.rail-item { position: relative; width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; color: #6b6265; text-decoration: none; }
-.rail-item:hover { background: var(--soft); color: var(--ink); }
-.rail-item.on { background: var(--rail-on); color: #5e3b47; }
+.rail-item { position: relative; width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; color: #eadbd3; text-decoration: none; }
+.rail-item:hover { background: #4d342c; color: #fff; }
+.rail-item.on { background: var(--rail-on); color: #fff; }
 .rail-tip { position: fixed; left: calc(var(--rail) + 6px); padding: 5px 10px; border-radius: 8px; background: var(--ink); color: #fff; font-size: 12px; font-weight: 600; white-space: nowrap; pointer-events: none; opacity: 0; transform: translateY(0); transition: opacity .12s; }
 .rail-item:hover .rail-tip, .rail-item:focus-visible .rail-tip { opacity: 1; }
 .shell-sub { position: fixed; top: var(--top); left: var(--rail); bottom: 0; width: var(--sub); z-index: 68; background: var(--card); border-right: 1px solid var(--line); padding: 16px 10px; overflow-y: auto; }
