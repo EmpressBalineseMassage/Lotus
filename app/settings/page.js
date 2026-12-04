@@ -217,6 +217,19 @@ function Business({ isOwner }) {
           <input type="checkbox" checked={!!b.show_commission_to_therapists} onChange={(e) => setB({ ...b, show_commission_to_therapists: e.target.checked })} disabled={!isOwner} />
           Show therapists their commission per booking in their phone screen (they always see the price)
         </label>
+        <h2 style={{ margin: "8px 0 0", fontSize: 15 }}>Bank fee per payment method (taken off tips)</h2>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+          {[["card_link", "Payment link (Ziina / Wio)"], ["card_terminal", "Card machine"], ["bank_transfer", "Bank transfer"], ["other", "Tabby / other"]].map(([k, l]) => (
+            <label key={k} style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, fontWeight: 600, color: "var(--ink-2)" }}>{l} %
+              <input inputMode="decimal" value={(b.payment_fee_pct || {})[k] ?? ""} disabled={!isOwner} style={{ ...field, width: 120 }}
+                onChange={(e) => setB({ ...b, payment_fee_pct: { ...(b.payment_fee_pct || {}), [k]: e.target.value === "" ? 0 : Number(e.target.value.replace(",", ".")) || 0 } })} /></label>
+          ))}
+        </div>
+        <h2 style={{ margin: "8px 0 0", fontSize: 15 }}>Thank-you page after the treatment</h2>
+        {[["google_review_url", "Google review link"], ["tripadvisor_review_url", "TripAdvisor review link"], ["tripadvisor_reward", "Thank-you reward for a TripAdvisor review"]].map(([k, l]) => (
+          <label key={k} style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, fontWeight: 600, color: "var(--ink-2)" }}>{l}
+            <input value={b[k] || ""} onChange={set(k)} style={field} disabled={!isOwner} /></label>
+        ))}
         <h2 style={{ margin: "8px 0 0", fontSize: 15 }}>WhatsApp reminders (3 hours before, with the client&apos;s address)</h2>
         <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, fontWeight: 600, color: "var(--ink-2)" }}>Reminders
           <select value={b.reminders_mode || "off"} onChange={set("reminders_mode")} style={field} disabled={!isOwner}>

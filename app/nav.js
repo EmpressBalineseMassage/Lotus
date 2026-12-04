@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { useStaff, loginRequired, can } from "./auth";
 import { supabase, isDemo } from "../lib/supabase";
 import { extensionsWaiting, pickupsWaiting } from "../lib/team";
+import { searchClients } from "../lib/data";
 
 const I = {
   calendar: "M7 3v3M17 3v3M4 8h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z",
@@ -33,8 +34,8 @@ export function Icon({ d, size = 20, ...rest }) {
 // Main menu, top to bottom. "match" lists the pages that belong to the section.
 export const SECTIONS = [
   { key: "calendar", label: "Calendar", href: "/calendar", match: ["/calendar"] },
-  { key: "sales", label: "Sales", href: "/sales", match: ["/sales", "/checkout", "/invoice"], sub: [
-    ["Sales", [["/sales", "Daily sales summary"], ["/sales/appointments", "Appointments"], ["/sales/list", "Sales"], ["/sales/payments", "Payments"]]],
+  { key: "sales", label: "Sales", href: "/sales/list", match: ["/sales", "/checkout", "/invoice"], sub: [
+    ["Sales", [["/sales", "Daily sales summary"], ["/sales/appointments", "Appointments"], ["/sales/list", "Sales"], ["/sales/payments", "Payments"], ["/sales/tips", "Tips and thank-yous"]]],
     ["Sold items", [["/packages?tab=gift", "Gift cards sold"], ["/packages", "Packages sold"]]],
   ] },
   { key: "clients", label: "Clients", href: "/clients", match: ["/clients"], sub: [
@@ -111,7 +112,14 @@ export default function Nav() {
   const router = useRouter();
   const sec = sectionFor(path);
   const [q, setQ] = useState("");
+  const [hits, setHits] = useState([]);
+  const [open, setOpen] = useState(false);
   const searchRef = useRef(null);
+  useEffect(() => {
+    let live = true;
+    const t = setTimeout(() => searchClients(q).then((r) => live && setHits(r)).catch(() => live && setHits([])), 250);
+    return () => { live = false; clearTimeout(t); };
+  }, [q]);
 
   useEffect(() => {
     document.body.classList.add("has-shell");
@@ -126,7 +134,20 @@ export default function Nav() {
         <div style={{ flex: 1 }} />
         <form role="search" onSubmit={(e) => { e.preventDefault(); if (q.trim()) router.push(`/clients?q=${encodeURIComponent(q.trim())}`); }} className="top-search">
           <Icon d={I.search} size={16} />
-          <input ref={searchRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search clients" aria-label="Search clients" />
+          <input ref={searchRef} value={q} onChange={(e) => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 200)}
+            placeholder="Search clients (name or phone)" aria-label="Search clients" />
+          {open && q.trim().length >= 2 && (
+            <div className="menu-pop" style={{ left: 0, right: 0, top: 42, maxHeight: 360, overflowY: "auto" }}>
+              {hits.length === 0 && <div style={{ padding: "8px 12px", fontSize: 13, color: "var(--muted)" }}>No client found</div>}
+              {hits.map((c) => (
+                <button key={c.id} type="button" className="menu-item" style={{ height: "auto", padding: "8px 12px" }}
+                  onMouseDown={(e) => e.preventDefault()} onClick={() => { setOpen(false); setQ(""); window.location.assign(`/clients?id=${c.id}`); }}>
+                  <b>{c.first_name} {c.last_name}</b>
+                  <div style={{ fontSize: 12, color: "var(--muted)" }}>{[c.phones?.[0]?.number, c.addresses?.[0]?.area].filter(Boolean).join(" · ")}</div>
+                </button>
+              ))}
+            </div>
+          )}
         </form>
         <Link href="/requests" className="pill" style={{ display: "flex", alignItems: "center", textDecoration: "none", height: 36 }} title="Tell Amna what to change">Feedback</Link>
         <button className="top-icon" aria-label="Performance insights" title="Performance insights"

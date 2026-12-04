@@ -27,6 +27,11 @@ export async function POST(req) {
   let original = null;
   if (sale.credit_note_for) original = (await db.from("sales").select("number").eq("id", sale.credit_note_for).maybeSingle()).data;
 
+  let thanksUrl = null;
+  if (sale.booking_id) {
+    const { data: bk } = await db.from("bookings").select("public_token").eq("id", sale.booking_id).maybeSingle();
+    if (bk?.public_token) thanksUrl = `${new URL(req.url).origin}/thanks/${bk.public_token}`;
+  }
   const name = [sale.client?.first_name, sale.client?.last_name].filter(Boolean).join(" ");
   const from = settings?.invoice_from_email || "invoice@empress-balinese-massage.com";
   const trading = settings?.trading_name || "Empress Balinese Massage";
@@ -38,7 +43,7 @@ export async function POST(req) {
       replyTo: { email: settings?.email || "manager@empress-balinese-massage.com", name: trading },
       to: [{ email, name: name || undefined }],
       subject: `${sale.kind === "credit_note" ? "Tax credit note" : "Tax invoice"} ${sale.number} from ${trading}`,
-      htmlContent: invoiceHtml({ sale, client: { name }, settings: settings || {}, original }),
+      htmlContent: invoiceHtml({ sale, client: { name }, settings: settings || {}, original, thanksUrl }),
     }),
   });
   if (!res.ok) {

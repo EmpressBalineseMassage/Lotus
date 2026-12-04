@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Frame, RangePicker, aed, when, presets } from "../ui";
 import { paymentsList, METHOD } from "../../../lib/salesviews";
+import { useCan } from "../../auth";
 
 export default function Payments() {
   const m = presets()[3];
@@ -10,12 +11,13 @@ export default function Payments() {
   const [rows, setRows] = useState(null);
   const [error, setError] = useState(null);
   useEffect(() => { setRows(null); setError(null); paymentsList(range.from, range.to).then(setRows).catch((e) => setError(e.message)); }, [range]);
+  const can = useCan();
   const total = rows ? rows.reduce((s, r) => s + Number(r.amount_aed), 0) : 0;
   return (
     <Frame title="Payments" intro="Every payment and refund recorded at checkout.">
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
         <RangePicker value={range} onChange={setRange} />
-        {rows && <b style={{ marginLeft: "auto" }}>Total {aed(total)}</b>}
+        {rows && can("sales.see_totals") && <b style={{ marginLeft: "auto" }}>Total {aed(total)}</b>}
       </div>
       {error && <div style={{ color: "#a33" }}>{error}</div>}
       <div className="tbl-wrap"><table className="tbl">

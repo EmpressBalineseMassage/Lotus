@@ -39,7 +39,8 @@ export async function GET(req) {
       continue;
     }
     const time = new Date(b.starts_at).toLocaleString("en-GB", { weekday: "long", hour: "2-digit", minute: "2-digit", timeZone: TZ });
-    const params = [b.first_name || "there", time, b.services || "your treatment", b.therapists || "your therapist", b.address || "the address we have on file"];
+    // no therapist name: the therapist is sometimes changed
+    const params = [b.first_name || "there", time, b.services || "your treatment", b.address || "the address we have on file"];
     const message = {
       channelId: st.respond_channel_id,
       message: { type: "whatsapp_template", template: { name: st.reminders_template, languageCode: "en",

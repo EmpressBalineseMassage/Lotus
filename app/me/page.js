@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { loadTherapistDay, markFinished, mapsLinks, therapistReady, therapistExtended } from "../../lib/team";
+import { loadTherapistDay, markFinished, mapsLinks, therapistReady, therapistExtended, tipLines } from "../../lib/team";
+import { monthStart, dubaiToday } from "../../lib/time";
 import { AuthGate, OFFICE } from "../auth";
 import { PhoneShell, timeOf, card, bigButton } from "../team-ui";
 
@@ -123,11 +124,33 @@ function Bookings({ date, staffId, t }) {
   })];
 }
 
+// Her own tips this month: the tip, the bank fee and what she receives, one line each.
+function MyTips({ staffId, t }) {
+  const [rows, setRows] = useState(null);
+  useEffect(() => { tipLines(monthStart(dubaiToday()), dubaiToday(), staffId).then(setRows).catch(() => setRows([])); }, [staffId]);
+  if (!rows) return null;
+  const sum = (k) => rows.reduce((n, r) => n + Number(r[k]), 0);
+  const aed = (n) => `AED ${Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return (
+    <section style={{ ...card, background: "#f2f8f4", borderColor: "#d7eadc" }}>
+      <b style={{ fontSize: 16 }}>My tips this month</b>
+      {!rows.length && <span style={{ fontSize: 14, color: "var(--muted)" }}>No tips yet this month.</span>}
+      {rows.map((r) => (
+        <div key={r.sale_line_id} style={{ fontSize: 14, display: "grid", gridTemplateColumns: "1fr auto", gap: 2 }}>
+          <span>{new Date(r.paid_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Dubai" })} · {r.client_first_name || "Client"}</span><b>{aed(r.tip_aed)}</b>
+          {Number(r.fee_aed) > 0 && <><span style={{ color: "var(--muted)" }}>Bank fee {r.fee_pct}%</span><span style={{ color: "#8a1f1f" }}>- {aed(r.fee_aed)}</span></>}
+        </div>
+      ))}
+      {rows.length > 0 && <div style={{ display: "flex", borderTop: "1px solid #d7eadc", paddingTop: 6, fontSize: 15 }}><b style={{ flex: 1 }}>You receive</b><b>{aed(sum("net_aed"))}</b></div>}
+    </section>
+  );
+}
+
 export default function TherapistPage() {
   return (
     <AuthGate allow={["therapist", ...OFFICE]}>
       <PhoneShell role="therapist" title="My bookings">
-        {(p) => <Bookings {...p} />}
+        {(p) => <><Bookings {...p} /><MyTips staffId={p.staffId} t={p.t} /></>}
       </PhoneShell>
     </AuthGate>
   );

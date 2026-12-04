@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { tipLines } from "../../lib/team";
 import { salesSummary, liabilities, vatByMonth, payroll, therapistStats, ltvBySource, clientSegment, xeroCsv, downloadCsv } from "../../lib/reports";
 import { METHODS } from "../../lib/sales";
 import { isDemo } from "../../lib/supabase";
@@ -127,10 +128,16 @@ function Vat({ range }) {
 }
 
 function Payroll({ range }) {
-  const [rows, err] = useLoad(() => payroll(range.from, range.to), [range.from, range.to]);
+  const [raw, err] = useLoad(async () => {
+    const [p, t] = await Promise.all([payroll(range.from, range.to), tipLines(range.from, range.to)]);
+    const fee = {};
+    for (const x of t) fee[x.staff_id] = (fee[x.staff_id] || 0) + Number(x.fee_aed);
+    return p.map((r) => ({ ...r, tip_fee_aed: Math.round((fee[r.staff_id] || 0) * 100) / 100, total_aed: Number(r.total_aed) - (fee[r.staff_id] || 0) }));
+  }, [range.from, range.to]);
+  const rows = raw;
   const csv = () => downloadCsv(`payroll-${range.from}-to-${range.to}.csv`, [
-    ["Name", "Role", "Bookings", "Earned after discount", "Commission %", "Commission", "Tips", "Late-start bonus", "Public holiday bookings", "Public holiday extra", "Salary", "Total"],
-    ...rows.map((r) => [r.name, r.role, r.bookings, r.earned_aed, r.commission_pct, r.commission_aed, r.tips_aed, r.late_bonus_aed, r.holiday_bookings, r.holiday_extra_aed, r.salary_aed, r.total_aed]),
+    ["Name", "Role", "Bookings", "Earned after discount", "Commission %", "Commission", "Tips", "Bank fee on tips", "Late-start bonus", "Public holiday bookings", "Public holiday extra", "Salary", "Total"],
+    ...rows.map((r) => [r.name, r.role, r.bookings, r.earned_aed, r.commission_pct, r.commission_aed, r.tips_aed, -r.tip_fee_aed, r.late_bonus_aed, r.holiday_bookings, r.holiday_extra_aed, r.salary_aed, r.total_aed]),
   ]);
   return (
     <div style={box}>
@@ -142,19 +149,20 @@ function Payroll({ range }) {
       <p style={{ margin: 0, fontSize: 12, color: "var(--muted)" }}>
         Commission on what each treatment earned after discount (package sessions at what they were paid for). Late-start bonus only where the fee was charged;
         the driver bonus goes to the Empress driver who did the pick-up, none when it was an Uber. Salary is pro rata for the dates chosen.
+        Tips are counted however they were paid (card, payment link, Wio or bank transfer); the bank fee for that payment method is taken off the tip (Settings, Business). Each therapist sees her own tips and fees on her phone.
       </p>
       <div style={{ overflowX: "auto" }}>
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14, minWidth: 900 }}>
           <thead><tr>
             <th style={{ ...th, textAlign: "left" }}>Name</th><th style={th}>Bookings</th><th style={th}>Earned</th><th style={th}>Comm. %</th><th style={th}>Commission</th>
-            <th style={th}>Tips</th><th style={th}>Late bonus</th><th style={th}>Holiday extra</th><th style={th}>Salary</th><th style={th}>Total</th>
+            <th style={th}>Tips</th><th style={th}>Bank fee</th><th style={th}>Late bonus</th><th style={th}>Holiday extra</th><th style={th}>Salary</th><th style={th}>Total</th>
           </tr></thead>
           <tbody>
             {(rows || []).map((r) => (
               <tr key={r.staff_id} style={{ borderTop: "1px solid #f1ebe8" }}>
                 <td style={{ ...td, textAlign: "left" }}><b>{r.name}</b> <span style={{ fontSize: 12, color: "var(--muted)" }}>{r.role}</span></td>
                 <td style={td}>{r.bookings}</td><td style={td}>{r.role === "therapist" ? aed2(r.earned_aed) : "-"}</td><td style={td}>{r.role === "therapist" ? `${Number(r.commission_pct)}%` : "-"}</td>
-                <td style={td}>{aed2(r.commission_aed)}</td><td style={td}>{aed2(r.tips_aed)}</td><td style={td}>{aed2(r.late_bonus_aed)}</td>
+                <td style={td}>{aed2(r.commission_aed)}</td><td style={td}>{aed2(r.tips_aed)}</td><td style={{ ...td, color: "#8a1f1f" }}>{r.tip_fee_aed ? `- ${aed2(r.tip_fee_aed)}` : "-"}</td><td style={td}>{aed2(r.late_bonus_aed)}</td>
                 <td style={td}>{r.holiday_bookings ? `${aed2(r.holiday_extra_aed)} (${r.holiday_bookings})` : "-"}</td><td style={td}>{aed2(r.salary_aed)}</td>
                 <td style={{ ...td, fontWeight: 700 }}>{aed2(r.total_aed)}</td>
               </tr>
@@ -162,7 +170,7 @@ function Payroll({ range }) {
             {rows && rows.length > 0 && (
               <tr style={{ borderTop: "2px solid var(--line)", fontWeight: 700 }}>
                 <td style={{ ...td, textAlign: "left" }}>Total</td><td style={td} /><td style={td} /><td style={td} />
-                {["commission_aed", "tips_aed", "late_bonus_aed", "holiday_extra_aed", "salary_aed", "total_aed"].map((k) => <td key={k} style={td}>{aed2(rows.reduce((s, r) => s + Number(r[k]), 0))}</td>)}
+                {["commission_aed", "tips_aed", "tip_fee_aed", "late_bonus_aed", "holiday_extra_aed", "salary_aed", "total_aed"].map((k) => <td key={k} style={td}>{aed2(rows.reduce((s, r) => s + Number(r[k]), 0))}</td>)}
               </tr>
             )}
           </tbody>
