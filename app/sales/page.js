@@ -2,10 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { Frame, aed } from "./ui";
+import { useCan } from "../auth";
 import { dailySummary, LINE_KIND, METHOD } from "../../lib/salesviews";
 import { dubaiToday, shiftDate, TZ } from "../../lib/time";
 
 export default function DailySales() {
+  const can = useCan();
   const [date, setDate] = useState(dubaiToday());
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
@@ -15,6 +17,7 @@ export default function DailySales() {
   const methods = Object.keys(METHOD);
   const lineTotal = data ? Object.values(data.lines).reduce((s, l) => s + l.total, 0) : 0;
   const payTotal = data ? Object.values(data.payments).reduce((s, p) => s + p.collected - p.refunded, 0) : 0;
+  if (!can("sales.see_totals")) return <Frame title="Daily sales"><p style={{ color: "var(--muted)" }}>Daily totals are for the owners. You can see every single sale under Sales and Payments.</p></Frame>;
   return (
     <Frame title="Daily sales" intro="The transactions and cash movement of one day.">
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>

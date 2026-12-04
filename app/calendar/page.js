@@ -734,6 +734,7 @@ function Details({ a, therapist, showDate, therapists, onChanged }) {
       </div>
       {a.notes && <div style={{ fontSize: 13 }}><b>Notes</b><div style={{ color: "var(--ink-2)" }}>{a.notes}</div></div>}
       <BookingActions a={a} therapists={therapists} onChanged={onChanged} />
+      {a.thanksToken && <ThanksLink token={a.thanksToken} />}
       <JourneyList bookingId={a.bookingId || a.id} />
       {!FADED.includes(a.status) && (
         <a href={`/checkout?booking=${a.bookingId || a.id}`} className="pill pill-accent"
@@ -742,6 +743,17 @@ function Details({ a, therapist, showDate, therapists, onChanged }) {
         </a>
       )}
     </>
+  );
+}
+
+// The client's thank-you page (rate, tip, review): copy it into WhatsApp after the treatment.
+function ThanksLink({ token }) {
+  const [done, setDone] = useState(false);
+  const url = typeof window !== "undefined" ? `${window.location.origin}/thanks/${token}` : "";
+  return (
+    <button className="pill" onClick={() => { try { navigator.clipboard.writeText(url); setDone(true); } catch { window.prompt("Copy this link", url); } }}>
+      {done ? "Copied: paste it in WhatsApp" : "Copy the thank-you link (rate, tip, review)"}
+    </button>
   );
 }
 

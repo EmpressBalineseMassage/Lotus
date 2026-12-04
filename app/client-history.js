@@ -18,6 +18,9 @@ export default function ClientHistory({ clientId, onPick, showPackages = false }
   const scroll = (dir) => strip.current?.scrollBy({ left: dir * 260, behavior: "smooth" });
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      {(h.rewards || []).map((r) => (
+        <div key={r.id} style={{ fontSize: 13, padding: "8px 12px", borderRadius: 10, background: "#e9f3ec", color: "#1f5b36", fontWeight: 600 }}>Reward to give: {r.description}</div>
+      ))}
       <div style={{ fontSize: 13 }}>
         {last ? <>Last appointment: <b>{day(last.start)}, {time(last.start)}</b>{last.therapist ? ` with ${last.therapist}` : ""} · {h.visits.length} visit{h.visits.length === 1 ? "" : "s"} on file</> : <span style={{ color: "var(--muted)" }}>No earlier appointments.</span>}
       </div>
