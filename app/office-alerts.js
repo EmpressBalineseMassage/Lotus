@@ -3,7 +3,7 @@
 // Office alerts from the therapists' phones: a client extended (add the time, send the payment link)
 // or a therapist is ready to be picked up. Checked every 30 seconds.
 import { useEffect, useState } from "react";
-import { extensionsWaiting, extensionHandled, pickupsWaiting } from "../lib/team";
+import { extensionsWaiting, extensionHandled, pickupsWaiting, pickupAdvice } from "../lib/team";
 import { TZ } from "../lib/time";
 
 const at = (iso) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: TZ });
@@ -21,7 +21,7 @@ export default function OfficeAlerts({ pickups = true }) {
     return () => clearInterval(id);
   }, [pickups]);
 
-  const urgent = pick.filter((w) => !w.driver && !w.has_uber);
+  const urgent = pick.map((w) => ({ ...w, advice: pickupAdvice(w) })).filter((w) => w.advice.level === "uber");
   if (!ext.length && !urgent.length) return null;
   return (
     <div role="status" style={{ display: "flex", flexDirection: "column", gap: 6, margin: "10px 20px 0", padding: 12, borderRadius: 12, background: "#fff3de", border: "1px solid #e5be78" }}>
@@ -34,7 +34,7 @@ export default function OfficeAlerts({ pickups = true }) {
       ))}
       {urgent.map((w) => (
         <div key={w.ride_id} style={{ fontSize: 14, color: "#8a1f1f", fontWeight: 700 }}>
-          {w.therapists} in {w.area || "?"} is ready at {at(w.ready_at)} and has no driver: send a driver or book an Uber (Drivers page).
+          {w.therapists} in {w.area || "?"}, ready at {at(w.ready_at)}. {w.advice.text}. <a href="/rides">Drivers page</a> (an assistant decides).
         </div>
       ))}
     </div>

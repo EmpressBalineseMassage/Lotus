@@ -9,6 +9,7 @@ import BookingActions from "./actions";
 import Nav from "../nav";
 import OfficeAlerts from "../office-alerts";
 import { bookingJourney, JOURNEY } from "../../lib/team";
+import { SellPackage } from "../packages/ui";
 import { AuthGate, useStaff, loginRequired } from "../auth";
 
 const H0 = 10;          // first hour shown
@@ -39,25 +40,20 @@ const LABELS = {
 };
 
 const BLOCK_KIND = { event: "Event", blocked: "Blocked", leave: "Leave", sick: "Sick" };
-const HATCH = "repeating-linear-gradient(135deg, #ece6e3 0 6px, #f7f3f1 6px 12px)";
+const HATCH = "#f3f1f2";
 const FADED = ["cancelled", "no_show", "forfeited"];
 
-// Appointment colour by service category, like Fresha. Status shows as the dot and the badge.
-const CAT_COLORS = [
-  [/prenatal|postnatal|pregnan|mum|mom/i, "#d9d0fb", "#7b6ad6"],
-  [/couple/i, "#d6dde8", "#5f7896"],
-  [/balinese/i, "#e4dfda", "#8f7f72"],
-  [/deep|sport/i, "#cfe7dc", "#3f8a68"],
-  [/sound|harmony/i, "#fde2c4", "#c27a26"],
-  [/facial|lash|beauty/i, "#fbd7e3", "#c25780"],
-  [/stone|aroma|oil|madero|cupping/i, "#f6d6cc", "#b8664f"],
-  [/foot|reflex|kids/i, "#dcefd1", "#5e9145"],
-  [/surcharge|fee|extra/i, "#eeeeee", "#9a9a9a"],
-];
+// Appointment colour (Amna, 4 Dec): booked blue, confirmed purple, part paid orange, cash green, checked out grey.
+const COLORS = {
+  booked: ["#dce9fb", "#3d7fd6", "Booked"],
+  confirmed: ["#e6defc", "#7b5fd6", "Confirmed (also arrived and finished)"],
+  part: ["#fde4c8", "#e08a1e", "Part paid"],
+  cash: ["#d6efdc", "#2e8b4f", "Cash"],
+  done: ["#efefef", "#9a9a9a", "Checked out"],
+};
 const catColor = (a) => {
-  const text = `${a.category} ${a.service}`;
-  const hit = CAT_COLORS.find(([re]) => re.test(text));
-  return hit ? { bg: hit[1], bar: hit[2] } : { bg: "#e9e4f3", bar: "#8a7bb5" };
+  const k = a.status === "checked_out" ? "done" : a.pay === "cash" ? "cash" : a.pay === "part" ? "part" : a.status === "booked_unpaid" ? "booked" : "confirmed";
+  return { bg: COLORS[k][0], bar: COLORS[k][1] };
 };
 const FILTER_LABELS = [["new", "New clients"], ["vip", "VIP"], ["package", "Package"], ["gift_card", "Gift card"], ["outside_dubai", "Outside Dubai"], ["extended", "Client extended"], ["pickup", "Asked for pick-up"]];
 const matches = (a, f) => {
@@ -259,7 +255,8 @@ function Calendar() {
                       setDialog({ type: k, tid: t.id, h: 12 });
                     }}>{label}</button>
                   ))}
-                  <a className="menu-item" href="/packages?tab=gift" style={{ display: "flex", alignItems: "center", textDecoration: "none" }}>Sale (gift card or package)</a>
+                  <button className="menu-item" onClick={() => setDrawer("package")}>Sell a package</button>
+                  <a className="menu-item" href="/packages?tab=gift&sell=1" style={{ display: "flex", alignItems: "center", textDecoration: "none" }}>Sell a gift card</a>
                 </div>
               </>
             )}
@@ -280,7 +277,7 @@ function Calendar() {
                 const live = d.appts.filter((a) => !FADED.includes(a.status) && shown.some((t) => t.id === a.therapistId));
                 return (
                   <button key={d.date} onClick={() => openDay(d.date)} title="Open this day"
-                    style={{ textAlign: "left", padding: "10px 8px", border: 0, borderLeft: "1px solid #efe8e5", background: d.date === dubaiToday() ? "var(--accent-soft)" : "transparent", font: "inherit", color: "var(--ink)" }}>
+                    style={{ textAlign: "left", padding: "10px 8px", border: 0, borderLeft: "1px solid #f0f0f0", background: d.date === dubaiToday() ? "var(--accent-soft)" : "transparent", font: "inherit", color: "var(--ink)" }}>
                     <div style={{ fontSize: 13, fontWeight: 600 }}>{prettyDay(d.date, { weekday: "short", day: "numeric", month: "short" })}</div>
                     <div style={{ fontSize: 11, color: "var(--muted)" }}>
                       {live.length} bookings, {shown.filter((t) => !t.off).length} working
@@ -297,7 +294,7 @@ function Calendar() {
                 const dayHour = (x) => hoursFrom(d.date, x);
                 return (
                   <div key={d.date} style={{ position: "relative", height: (H1 - H0) * PX, borderLeft: "1px solid #e3d9d5",
-                    background: `repeating-linear-gradient(to bottom, #efe8e5 0 1px, transparent 1px ${PX / 2}px)` }}>
+                    background: `repeating-linear-gradient(to bottom, #eeeeee 0 1px, transparent 1px ${PX / 2}px)` }}>
                     {lanes.map((t, i) => d.blocks.filter((b) => b.therapistId === t.id).map((b) => {
                       const top = Math.max(dayHour(b.start), H0), bottom = Math.min(dayHour(b.end), H1);
                       if (bottom <= top) return null;
@@ -332,7 +329,7 @@ function Calendar() {
             <div style={{ minWidth: 56 + columns.length * 120, display: "grid", gridTemplateColumns: `56px repeat(${columns.length}, minmax(120px, 1fr))`, borderBottom: "1px solid var(--line)", position: "sticky", top: 0, background: "var(--card)", zIndex: 2 }}>
               <div />
               {columns.map((t, i) => (
-                <div key={t.id} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4, padding: "10px 6px 8px", borderLeft: "1px solid #efe8e5" }}>
+                <div key={t.id} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4, padding: "10px 6px 8px", borderLeft: "1px solid #f0f0f0" }}>
                   <div style={{ width: 46, height: 46, borderRadius: 23, background: AVATAR[i % AVATAR.length], color: "#3b2a30", border: "2px solid #fff", boxShadow: `0 0 0 2px ${t.off ? "#ddd" : "#e6c88f"}`,
                     display: "flex", alignItems: "center", justifyContent: "center", fontSize: 15, fontWeight: 700, opacity: t.off ? 0.5 : 1 }}>
                     {initials(t.name)}
@@ -354,9 +351,9 @@ function Calendar() {
                   onMouseLeave={() => setSlot(null)}
                   onClick={(e) => setMenu({ tid: t.id, h: slotAt(e), x: e.clientX, y: e.clientY })}
                   style={{
-                    position: "relative", height: (H1 - H0) * PX, borderLeft: "1px solid #efe8e5", cursor: "pointer",
-                    background: t.off ? "repeating-linear-gradient(135deg, #f6f2f0 0 8px, #fbf9f8 8px 16px)"
-                      : `repeating-linear-gradient(to bottom, #efe8e5 0 1px, transparent 1px ${PX / 2}px)`,
+                    position: "relative", height: (H1 - H0) * PX, borderLeft: "1px solid #f0f0f0", cursor: "pointer",
+                    background: t.off ? "#fafafa"
+                      : `repeating-linear-gradient(to bottom, #eeeeee 0 1px, transparent 1px ${PX / 2}px)`,
                   }}>
                   {slot && slot.tid === t.id && !menu && (
                     <div aria-hidden="true" style={{ position: "absolute", left: 2, right: 2, top: (slot.h - H0) * PX, height: PX / 2, borderRadius: 6, background: "rgba(125,82,96,0.10)", border: "1px dashed #c9a6b4", fontSize: 11, color: "#5e3b47", padding: "2px 6px", overflow: "hidden" }}>
@@ -383,7 +380,10 @@ function Calendar() {
                     );
                   })}
 
-                  {day.appts.filter((a) => a.therapistId === t.id && shownAppt(a)).map((a) => {
+                  {day.appts.filter((a) => a.therapistId === t.id && shownAppt(a)).map((a, _i, list) => {
+                    const prev = day.appts.filter((x) => x.therapistId === t.id && x.bookingId !== a.bookingId && !FADED.includes(x.status) && x.end <= a.start)
+                      .sort((x, y) => y.end - x.end)[0];
+                    const noTravel = !FADED.includes(a.status) && prev && (a.start - prev.end) / 60000 < (prev.leave || 15) + (a.setup || 15) + 15;
                     const st = STATUS[a.status] || STATUS.confirmed;
                     const cc = catColor(a);
                     const top = (hourOf(a.start) - H0) * PX;
@@ -393,8 +393,8 @@ function Calendar() {
                     const faded = FADED.includes(a.status);
                     return (
                       <div key={a.id} onClick={(e) => e.stopPropagation()} onMouseMove={(e) => e.stopPropagation()}>
-                        <div aria-hidden="true" style={{ position: "absolute", left: 4, right: 4, top: top - pre, height: pre, background: "repeating-linear-gradient(135deg, #f3eeec 0 5px, #faf7f6 5px 10px)", borderRadius: "6px 6px 0 0" }} />
-                        <div aria-hidden="true" style={{ position: "absolute", left: 4, right: 4, top: top + h, height: post, background: "repeating-linear-gradient(135deg, #f3eeec 0 5px, #faf7f6 5px 10px)", borderRadius: "0 0 6px 6px" }} />
+                        <div aria-hidden="true" style={{ position: "absolute", left: 4, right: 4, top: top - pre, height: pre, background: "#f5f3f4", borderRadius: "6px 6px 0 0" }} />
+                        <div aria-hidden="true" style={{ position: "absolute", left: 4, right: 4, top: top + h, height: post, background: "#f5f3f4", borderRadius: "0 0 6px 6px" }} />
                         <button onClick={() => setSelId(a.id)} {...hoverHandlers(a)}
                           style={{
                             position: "absolute", left: 3, right: 3, top, height: h, padding: "3px 6px 3px 8px", textAlign: "left",
@@ -405,6 +405,7 @@ function Calendar() {
                           <span style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 11, color: "#3b3035" }}>
                             {fmt(a.start)} - {fmt(a.end)}
                             <span style={{ marginLeft: "auto", display: "flex", gap: 3, alignItems: "center" }}>
+                              {noTravel && <span title={`Only ${Math.round((a.start - prev.end) / 60000)} min after ${prev.client}: no time to travel`} style={{ fontSize: 9, fontWeight: 800, padding: "0 4px", borderRadius: 4, background: "#c4314b", color: "#fff" }}>NO TRAVEL TIME</span>}
                               {a.isNew && <span title="New client" style={{ fontSize: 9, fontWeight: 800, padding: "0 4px", borderRadius: 4, background: "#2e7d4f", color: "#fff" }}>NEW</span>}
                               {a.extended > 0 && <span title={`Client extended ${a.extended} min`} style={{ fontSize: 9, fontWeight: 800, padding: "0 4px", borderRadius: 4, background: a.extensionOpen ? "#b26b00" : "#7a7173", color: "#fff" }}>+{a.extended}</span>}
                               {a.pickupReady && <span title="Asked for pick-up" style={{ fontSize: 9, fontWeight: 800, padding: "0 4px", borderRadius: 4, background: "#24476b", color: "#fff" }}>PICK UP</span>}
@@ -444,7 +445,7 @@ function Calendar() {
             </span>
           ))}
           <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <span style={{ width: 14, height: 8, background: "repeating-linear-gradient(135deg, #e6dedb 0 3px, #faf7f6 3px 6px)" }} />
+            <span style={{ width: 14, height: 8, background: "#f3f1f2" }} />
             Set-up, leaving and rest time
           </span>
           <span style={{ marginLeft: "auto", color: "var(--muted)" }}>
@@ -466,7 +467,7 @@ function Calendar() {
             {[["single", "New appointment"], ["group", "Group appointment"], ["block", "Block time"]].map(([k, label]) => (
               <button key={k} role="menuitem" onClick={() => openDialog(k)}
                 style={{ display: "block", width: "100%", textAlign: "left", height: 40, padding: "0 10px", border: 0, borderRadius: 8, background: "transparent", fontSize: 14, color: "var(--ink)" }}
-                onMouseEnter={(e) => (e.currentTarget.style.background = "var(--ground)")}
+                onMouseEnter={(e) => (e.currentTarget.style.background = "var(--soft)")}
                 onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}>{label}</button>
             ))}
           </div>
@@ -507,6 +508,7 @@ function Calendar() {
               <button className="pill" aria-label="Close" onClick={() => setDrawer(null)} style={{ width: 36, padding: 0 }}>&times;</button>
             </div>
             <div className="drawer-body">
+              {drawer === "package" && <SellPackage onDone={() => setDrawer(null)} />}
               {drawer === "insights" && (seesRevenue ? <RevenueStrip /> : <p style={{ color: "var(--muted)" }}>Totals are visible to owners and the operations executive.</p>)}
               {drawer === "settings" && (
                 <>
@@ -522,9 +524,9 @@ function Calendar() {
                   </div>
                   <b>Colours</b>
                   <div style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13 }}>
-                    {[["Prenatal and postnatal", 0], ["Couple", 1], ["Balinese", 2], ["Deep tissue", 3], ["Sound healing", 4], ["Facial, lashes", 5], ["Hot stone, aroma, cupping", 6], ["Foot, kids", 7]].map(([l, i]) => (
+                    {Object.values(COLORS).map(([bg, bar, l]) => (
                       <span key={l} style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                        <span style={{ width: 22, height: 14, borderRadius: 4, background: CAT_COLORS[i][1], borderLeft: `4px solid ${CAT_COLORS[i][2]}` }} />{l}
+                        <span style={{ width: 22, height: 14, borderRadius: 4, background: bg, borderLeft: `4px solid ${bar}` }} />{l}
                       </span>
                     ))}
                     <span style={{ color: "var(--muted)" }}>The dot on each appointment is its status:</span>
@@ -555,7 +557,7 @@ function Calendar() {
   );
 }
 
-const DRAWER_TITLE = { insights: "Performance insights", filters: "All filters", settings: "Calendar settings" };
+const DRAWER_TITLE = { insights: "Performance insights", filters: "All filters", settings: "Calendar settings", package: "Sell a package" };
 
 function FilterGroup({ title, options, value, onChange }) {
   return (
@@ -591,7 +593,7 @@ function RevenueStrip() {
     [prettyDay(today, { month: "long" }), sum(monthStart(today), addMonths(monthStart(today), 1))],
   ];
   return (
-    <section aria-label="Booked value" style={{ display: "flex", flexWrap: "wrap", gap: 10, padding: "10px 20px", background: "var(--ground)", borderBottom: "1px solid var(--line)" }}>
+    <section aria-label="Booked value" style={{ display: "flex", flexWrap: "wrap", gap: 10, padding: "10px 20px", background: "var(--soft)", borderBottom: "1px solid var(--line)" }}>
       {cards.map(([label, v]) => (
         <div key={label} style={{ flex: "1 1 140px", background: "var(--card)", border: "1px solid var(--line)", borderRadius: 12, padding: "8px 12px" }}>
           <div style={{ fontSize: 11, color: "var(--muted)", fontWeight: 600, textTransform: "uppercase", letterSpacing: 0.5 }}>{label}</div>
@@ -631,7 +633,7 @@ function MonthGrid({ date, seesRevenue, onOpenDay }) {
           return (
             <button key={d} onClick={() => onOpenDay(d)} aria-label={`Open ${prettyDay(d)}`}
               style={{ minHeight: 86, textAlign: "left", padding: 8, borderRadius: 10, font: "inherit", color: "var(--ink)",
-                border: d === today ? "2px solid var(--accent)" : "1px solid var(--line)", background: inMonth ? "var(--card)" : "var(--ground)",
+                border: d === today ? "2px solid var(--accent)" : "1px solid var(--line)", background: inMonth ? "var(--card)" : "var(--soft)",
                 opacity: inMonth ? 1 : 0.6, display: "flex", flexDirection: "column", gap: 4 }}>
               <span style={{ fontSize: 13, fontWeight: 700 }}>{Number(d.slice(8))}</span>
               {t && t.bookings > 0 && <span style={{ fontSize: 12 }}>{t.bookings} bookings</span>}
@@ -694,7 +696,7 @@ function Details({ a, therapist, showDate, therapists, onChanged }) {
         <div style={{ fontSize: 22, fontWeight: 700 }}>{a.client}</div>
         <div style={{ fontSize: 13, color: "var(--ink-2)" }}>{showDate ? `${prettyDay(dayOf(a.start))}, ` : ""}{fmt(a.start)} to {fmt(a.end)} with {therapist}</div>
       </div>
-      <div style={{ padding: 12, borderRadius: 12, background: "var(--ground)", fontSize: 13 }}>
+      <div style={{ padding: 12, borderRadius: 12, background: "var(--soft)", fontSize: 13 }}>
         <b>{a.service}</b>{a.couple && !/couple/i.test(a.service) ? " (couple booking)" : ""}
       </div>
       <div style={{ padding: "10px 12px", borderRadius: 12, background: st.bg, border: `1px solid ${st.bd}`, fontSize: 13, fontWeight: 700 }}>
@@ -711,6 +713,19 @@ function Details({ a, therapist, showDate, therapists, onChanged }) {
         <span>{a.area}{a.outsideDubai ? " (outside Dubai)" : ""}</span>
         <span style={{ color: "var(--muted)" }}>{a.address}</span>
         {a.mapsUrl && <a href={a.mapsUrl} target="_blank" rel="noreferrer">Open pin</a>}
+        {a.addressId && (
+          <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            Building
+            <select className="pill" defaultValue={a.building} onChange={async (e) => {
+              const v = e.target.value || null;
+              const { error } = await supabase.from("client_addresses").update({ building: v }).eq("id", a.addressId);
+              if (!error) onChanged();
+            }} aria-label="Apartment or villa">
+              <option value="">Not set</option><option value="apartment">Apartment (waits inside)</option><option value="villa">Villa</option>
+              <option value="hotel">Hotel</option><option value="office">Office</option>
+            </select>
+          </label>
+        )}
       </div>
       {a.notes && <div style={{ fontSize: 13 }}><b>Notes</b><div style={{ color: "var(--ink-2)" }}>{a.notes}</div></div>}
       <BookingActions a={a} therapists={therapists} onChanged={onChanged} />

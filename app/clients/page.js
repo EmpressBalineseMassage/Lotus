@@ -129,7 +129,7 @@ function Addresses({ c, onSaved, setError }) {
         <button className="pill" style={{ marginLeft: "auto" }} onClick={() => setEdit({ ...EMPTY_ADDRESS, is_default: !c.addresses.length })}>+ Add address</button>
       </div>
       {c.addresses.map((a) => (
-        <div key={a.id} style={{ padding: 10, borderRadius: 10, background: "var(--ground)", fontSize: 14, display: "flex", flexDirection: "column", gap: 2 }}>
+        <div key={a.id} style={{ padding: 10, borderRadius: 10, background: "var(--soft)", fontSize: 14, display: "flex", flexDirection: "column", gap: 2 }}>
           <div style={{ display: "flex", gap: 8, alignItems: "baseline", flexWrap: "wrap" }}>
             <b>{a.label}</b><span>{a.area}</span>
             {a.is_default && <span style={{ fontSize: 11, padding: "1px 8px", borderRadius: 10, background: "var(--accent-soft)" }}>Usual</span>}

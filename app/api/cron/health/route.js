@@ -38,7 +38,7 @@ export async function GET(req) {
   const hour = Number(new Date().toLocaleString("en-GB", { hour: "2-digit", hour12: false, timeZone: "Asia/Dubai" }));
   let alerted = false;
   if (broken.length && hour >= 8 && hour < 23 && process.env.BREVO_API_KEY) {
-    const key = broken.map((b) => b.name).join("+");
+    const key = "lotus-health"; // one e-mail with every problem, at most every 6 hours
     const { data: send } = await db.rpc("health_should_alert", { p_key: key.slice(0, 120) });
     if (send) {
       const to = (process.env.ALERT_EMAILS || "manager@empress-balinese-massage.com,amnaibrahim@hotmail.com").split(",").map((email) => ({ email: email.trim() }));
@@ -48,8 +48,8 @@ export async function GET(req) {
         body: JSON.stringify({
           sender: { email: "invoice@empress-balinese-massage.com", name: "LOTUS monitor" },
           to,
-          subject: `LOTUS: ${broken.map((b) => b.name).join(", ")} not working`,
-          htmlContent: `<p>The hourly LOTUS check found a problem:</p><ul>${broken.map((b) => `<li><b>${b.name}</b>: ${b.info}</li>`).join("")}</ul><p>Everything else is working. Ask Claude to look at it; paste this e-mail.</p>`,
+          subject: `LOTUS check: ${broken.length} problem${broken.length > 1 ? "s" : ""} found`,
+          htmlContent: `<p>The hourly LOTUS check found a problem:</p><ul>${broken.map((b) => `<li><b>${b.name}</b>: ${b.info}</li>`).join("")}</ul><p>Copy this whole e-mail into a chat with Claude to have it fixed.</p><p>Checked: ${results.map((r) => `${r.name} ${r.ok ? "OK" : "PROBLEM"}`).join(", ")}</p>`,
         }),
       });
       alerted = r.ok;
