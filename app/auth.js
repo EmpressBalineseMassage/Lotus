@@ -15,8 +15,11 @@ export function useStaff() {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) { if (live) window.location.replace("/login"); return; }
       await supabase.rpc("claim_staff");
-      const { data } = await supabase.from("staff").select("id, display_name, role, preferred_language").eq("auth_user_id", session.user.id).maybeSingle();
-      if (live) setState({ loading: false, staff: data || null, email: session.user.email });
+      const [{ data }, { data: perms }] = await Promise.all([
+        supabase.from("staff").select("id, display_name, role, preferred_language, permission_role_id").eq("auth_user_id", session.user.id).maybeSingle(),
+        supabase.rpc("my_perms"),
+      ]);
+      if (live) setState({ loading: false, staff: data ? { ...data, perms: perms || [] } : null, email: session.user.email });
     }
     check();
     const { data: sub } = supabase.auth.onAuthStateChange((event) => { if (event === "SIGNED_OUT") window.location.replace("/login"); });
@@ -26,6 +29,19 @@ export function useStaff() {
 }
 
 export const OFFICE = ["owner", "ops_coordinator", "va"];
+
+// May this person use an option of their permission role? Without login (sample mode) everything is open.
+export function can(staff, perm) {
+  if (!loginRequired) return true;
+  if (!staff) return false;
+  if (staff.role === "owner") return true;
+  const p = staff.perms || [];
+  return p.includes("*") || p.includes(perm);
+}
+export function useCan() {
+  const { staff } = useStaff();
+  return (perm) => can(staff, perm);
+}
 const HOME = { therapist: "/me", driver: "/driver" };
 
 // allow: roles that may open this page. Others are sent to their own screen.

@@ -5,7 +5,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { useStaff, loginRequired } from "./auth";
+import { useStaff, loginRequired, can } from "./auth";
 import { supabase, isDemo } from "../lib/supabase";
 import { extensionsWaiting, pickupsWaiting } from "../lib/team";
 
@@ -49,8 +49,18 @@ export const SECTIONS = [
   ] },
   { key: "online", label: "Feedback and requests", href: "/requests", match: ["/requests"] },
   { key: "reports", label: "Reports", href: "/reports", match: ["/reports"] },
-  { key: "settings", label: "Settings", href: "/settings", match: ["/settings"] },
+  { key: "settings", label: "Settings", href: "/settings", match: ["/settings"], sub: [
+    ["Settings", [["/settings", "Business, team and rules"], ["/settings/roles", "Permission roles"]]],
+  ] },
 ];
+
+// Which permission opens each section of the menu.
+const NEEDS = {
+  sales: ["sales.see_totals", "sales.view_all", "sales.appointments_list", "sales.packages_sold", "sales.gift_cards_sold"],
+  clients: ["clients.view"], catalog: ["catalog.view"], team: ["team.rides", "team.journey", "team.waiting"],
+  reports: ["reports.access"], settings: ["settings.business", "settings.rules", "settings.holidays", "team.edit", "team.permissions"],
+};
+export const allowed = (staff, key) => !NEEDS[key] || NEEDS[key].some((p) => can(staff, p));
 
 export function sectionFor(path) {
   return SECTIONS.find((s) => s.match.some((m) => path === m || path?.startsWith(m + "/"))) || null;
@@ -96,6 +106,7 @@ function Me() {
 }
 
 export default function Nav() {
+  const { staff } = useStaff();
   const path = usePathname();
   const router = useRouter();
   const sec = sectionFor(path);
@@ -126,7 +137,7 @@ export default function Nav() {
         <Me />
       </div>
       <nav className="shell-rail" aria-label="Main menu">
-        {SECTIONS.map((s) => (
+        {SECTIONS.filter((s) => allowed(staff, s.key)).map((s) => (
           <Link key={s.key} href={s.href} className={`rail-item${sec?.key === s.key ? " on" : ""}`} aria-label={s.label} aria-current={sec?.key === s.key ? "page" : undefined}>
             <Icon d={I[s.key]} size={21} />
             <span className="rail-tip">{s.label}</span>
