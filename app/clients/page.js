@@ -250,8 +250,9 @@ function Clients() {
   const [creating, setCreating] = useState(false);
 
   useEffect(() => {
-    const id = new URLSearchParams(window.location.search).get("id");
-    if (id) setOpenId(id);
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("id")) setOpenId(params.get("id"));
+    if (params.get("q")) setQ(params.get("q"));
   }, []);
   useEffect(() => {
     const t = setTimeout(() => listClients(q).then(setList).catch((e) => setError(e.message)), 250);
@@ -281,7 +282,6 @@ function Clients() {
   return (
     <div style={{ minHeight: "100vh" }}>
       <header style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, padding: "12px 20px", background: "var(--card)", borderBottom: "1px solid var(--line)" }}>
-        <div className="wordmark" style={{ fontSize: 24, marginRight: 8 }}>LOTUS</div>
         <Nav />
         <div style={{ flex: 1 }} />
         {isDemo && <span style={{ fontSize: 12, padding: "6px 12px", borderRadius: 14, background: "#fff3de", color: "#6e4300", fontWeight: 600 }}>Sample data</span>}
