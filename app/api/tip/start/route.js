@@ -1,6 +1,5 @@
 // Thank-you page: the client chose a tip. Make a Ziina payment link for it; the message says who it is for.
-import { serviceDb } from "../../../../lib/server-db";
-import { ziina } from "../../../../lib/ziina";
+import { serviceDb, startTip } from "../../../../lib/server-db";
 
 export const dynamic = "force-dynamic";
 
@@ -14,13 +13,9 @@ export async function POST(req) {
     if (error) return Response.json({ error: error.message }, { status: 400 });
     const origin = new URL(req.url).origin;
     const back = `${origin}/thanks/${token}`;
-    const pi = await ziina("POST", "/payment_intent", {
-      amount: Math.round(aed * 100), currency_code: "AED",
-      message: `Tip for ${t.for} from ${t.client} (Empress ${t.reference})`,
-      success_url: `${back}?tip=${t.id}`, cancel_url: back, failure_url: `${back}?tipfail=1`,
-    });
-    await db.rpc("tip_set_intent", { p_tip: t.id, p_pi: pi.id });
-    return Response.json({ url: pi.redirect_url });
+    await db.from("tip_payments").update({ message: `Tip for ${t.for} from ${t.client} (Empress ${t.reference})`, return_url: back }).eq("id", t.id);
+    const url = await startTip(db, t);
+    return Response.json({ url });
   } catch (e) {
     return Response.json({ error: e.message }, { status: 500 });
   }
