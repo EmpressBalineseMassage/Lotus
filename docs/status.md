@@ -43,8 +43,8 @@ Login switched on 3 Dec 2026 for Amna, Mohamed and Kim; the database holds the t
 
 - Settings, Business: fill in the bank fee % per payment method (Amna asked to be reminded)
 - Settings, Business: reminders mode from Off to On (template lotus_reminder_3h is approved)
-- Settings, Business: team messages from Off to On (template lotus_team_update)
-- Settings, Team: WhatsApp number for every therapist and driver
-- Vercel: ZIINA_API_KEY for online tips
-- Settings, Business: Google and TripAdvisor review links
+- Settings, Business: team messages to "Phone notifications only (free)"; every therapist and driver taps "Turn on notifications" on her LOTUS phone page (iPhone: add LOTUS to the home screen first)
+- Settings, Team: WhatsApp number for every therapist and driver (only needed for the WhatsApp backup)
+- Online tips use the Ziina key saved on the website (Settings > Gift vouchers); keep the website in live mode
+- Google review link is set; TripAdvisor does not list mobile massage services, so no TripAdvisor link
 - Online booking on
