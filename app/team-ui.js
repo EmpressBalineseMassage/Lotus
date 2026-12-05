@@ -17,8 +17,16 @@ export const T = {
     droppedBy: "Drop-off", pickedBy: "Pick-up", by: "by", notPlanned: "not planned yet", guest: "Guest", confirmDone: "Tap again to confirm",
     couldNot: "Could not save. Check your connection and try again.", readyAt: "Therapist is ready at",
     whenThere: "When can you be there?", min: "min", youSaid: "You will be there at",
+    notifyOn: "Turn on notifications", notifyWhy: "Get a message on this phone when a booking is added, changed or cancelled, or you receive a tip.",
+    notifyDone: "Notifications are on for this phone.", notifyBlocked: "Notifications are blocked. Allow them for LOTUS in the phone settings, then try again.",
+    notifyIos: "On iPhone: tap Share, then \"Add to Home Screen\". Open LOTUS from the home screen and tap this button there.",
+    notifyNo: "This browser cannot show notifications. Use Chrome (Android) or Safari (iPhone).",
   },
   ar: {
+    notifyOn: "تفعيل الإشعارات", notifyWhy: "تصلك رسالة على هذا الهاتف عند إضافة مشوار أو تغييره أو إلغائه.",
+    notifyDone: "الإشعارات مفعّلة على هذا الهاتف.", notifyBlocked: "الإشعارات محظورة. اسمح بها لـ LOTUS من إعدادات الهاتف ثم حاول مرة أخرى.",
+    notifyIos: "على الآيفون: اضغط مشاركة ثم \"إضافة إلى الشاشة الرئيسية\"، وافتح LOTUS من هناك واضغط هذا الزر.",
+    notifyNo: "هذا المتصفح لا يدعم الإشعارات. استخدم Chrome أو Safari.",
     today: "اليوم", tomorrow: "غدًا", yesterday: "أمس", viewAs: "عرض كـ", loading: "جارٍ التحميل...", logout: "تسجيل الخروج",
     dropoff: "توصيل", pickup: "استلام", droppedOff: "تم التوصيل", pickedUp: "تم الاستلام", done: "تم",
     noRides: "لا توجد مشاوير في هذا اليوم.", booking: "الحجز", to: "إلى", therapists: "المعالِجات", car: "السيارة",
@@ -90,8 +98,52 @@ export function PhoneShell({ role, title, children }) {
         {isDemo && <span style={{ fontSize: 12, color: "#6e4300" }}>Sample data</span>}
       </header>
       <main style={{ maxWidth: 560, margin: "0 auto", padding: "12px 12px 40px", display: "flex", flexDirection: "column", gap: 12 }}>
+        {loginRequired && staff && !office && <NotifyBar t={t} />}
         {ready ? children({ date, staffId, t, lang }) : <p style={{ color: "var(--muted)" }}>{t.loading}</p>}
       </main>
+    </div>
+  );
+}
+
+// Turn on free phone notifications for the logged-in team member (web push).
+function urlB64(base64) {
+  const pad = "=".repeat((4 - (base64.length % 4)) % 4);
+  const raw = atob((base64 + pad).replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
+}
+function NotifyBar({ t }) {
+  const [state, setState] = useState("checking");
+  useEffect(() => {
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+    const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+    if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) { setState(ios && !standalone ? "ios" : "no"); return; }
+    if (Notification.permission === "denied") { setState("blocked"); return; }
+    navigator.serviceWorker.register("/sw.js").then((reg) => reg.pushManager.getSubscription())
+      .then((sub) => setState(sub && Notification.permission === "granted" ? "on" : "off")).catch(() => setState("off"));
+  }, []);
+  async function turnOn() {
+    setState("working");
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm !== "granted") { setState(perm === "denied" ? "blocked" : "off"); return; }
+      const reg = await navigator.serviceWorker.register("/sw.js");
+      await navigator.serviceWorker.ready;
+      const { publicKey } = await fetch("/api/push/key").then((r) => r.json());
+      const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64(publicKey) });
+      const j = sub.toJSON();
+      const { error } = await supabase.rpc("push_subscribe", { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth, p_device: navigator.userAgent.slice(0, 120) });
+      if (error) throw error;
+      setState("on");
+    } catch { setState("off"); }
+  }
+  if (state === "checking" || state === "on") return null;
+  const msg = { ios: t.notifyIos, no: t.notifyNo, blocked: t.notifyBlocked }[state];
+  return (
+    <div style={{ background: "#fff3de", border: "1px solid #e5be78", borderRadius: 14, padding: 12, display: "flex", flexDirection: "column", gap: 8, fontSize: 14 }}>
+      {msg ? <span>{msg}</span> : <>
+        <span>{t.notifyWhy}</span>
+        <button className="pill pill-dark" style={{ height: 44 }} onClick={turnOn} disabled={state === "working"}>{t.notifyOn}</button>
+      </>}
     </div>
   );
 }
